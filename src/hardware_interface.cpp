@@ -39,14 +39,14 @@ bool HardwareInterface::initialize() {
                  config_->enable_can_fd ? "enabled" : "disabled");
 
     try {
-        // Create OpenArm instance
-        open_arm_ = std::make_unique<arm6::can::socket::OpenArm>(
+        // Create GimArm instance
+        gim_arm_ = std::make_unique<arm6::can::socket::GimArm>(
             config_->can_interface,
             config_->enable_can_fd
         );
 
         // Initialize arm motors
-        open_arm_->init_arm_motors(
+        gim_arm_->init_arm_motors(
             config_->get_motor_types(),
             config_->get_send_can_ids(),
             config_->get_recv_can_ids()
@@ -55,7 +55,7 @@ bool HardwareInterface::initialize() {
         // Initialize gripper if enabled
         if (config_->has_gripper()) {
             GIM_LOG_INFO("Initializing gripper motor");
-            open_arm_->init_gripper_motor(
+            gim_arm_->init_gripper_motor(
                 config_->get_gripper_motor_type(),
                 config_->get_gripper_send_can_id(),
                 config_->get_gripper_recv_can_id()
@@ -89,12 +89,12 @@ bool HardwareInterface::enable(bool return_to_zero_flag) {
 
     try {
         // Set callback mode to STATE for receiving position/velocity/torque
-        open_arm_->set_callback_mode_all(arm6::damiao_motor::CallbackMode::STATE);
+        gim_arm_->set_callback_mode_all(arm6::damiao_motor::CallbackMode::STATE);
 
         // Enable all motors
-        open_arm_->enable_all();
+        gim_arm_->enable_all();
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        open_arm_->recv_all();
+        gim_arm_->recv_all();
 
         enabled_ = true;
 
@@ -113,16 +113,16 @@ bool HardwareInterface::enable(bool return_to_zero_flag) {
 }
 
 void HardwareInterface::disable() {
-    if (!initialized_ || !open_arm_) {
+    if (!initialized_ || !gim_arm_) {
         return;
     }
 
     GIM_LOG_INFO("Disabling motors...");
 
     try {
-        open_arm_->disable_all();
+        gim_arm_->disable_all();
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        open_arm_->recv_all();
+        gim_arm_->recv_all();
         enabled_ = false;
         GIM_LOG_INFO("Motors disabled");
     } catch (const std::exception& e) {
@@ -131,17 +131,17 @@ void HardwareInterface::disable() {
 }
 
 bool HardwareInterface::read(int timeout_us) {
-    if (!initialized_ || !open_arm_) {
+    if (!initialized_ || !gim_arm_) {
         return false;
     }
 
     try {
         // Request and receive motor states
-        open_arm_->refresh_all();
-        open_arm_->recv_all(timeout_us);
+        gim_arm_->refresh_all();
+        gim_arm_->recv_all(timeout_us);
 
         // Read arm joint states
-        const auto& arm_motors = open_arm_->get_arm().get_motors();
+        const auto& arm_motors = gim_arm_->get_arm().get_motors();
         const auto& axis_signs = config_->get_axis_signs();
         const size_t dof = config_->get_dof();
 
@@ -158,7 +158,7 @@ bool HardwareInterface::read(int timeout_us) {
 
         // Read gripper state if enabled
         if (config_->has_gripper() && state_.gripper) {
-            const auto& gripper_motors = open_arm_->get_gripper().get_motors();
+            const auto& gripper_motors = gim_arm_->get_gripper().get_motors();
             if (!gripper_motors.empty()) {
                 // Get Arm6Config for gripper mapping (if available)
                 const auto* arm6_config = dynamic_cast<const Arm6Config*>(config_.get());
@@ -194,7 +194,7 @@ bool HardwareInterface::read(int timeout_us) {
 }
 
 bool HardwareInterface::write() {
-    if (!initialized_ || !open_arm_ || !enabled_) {
+    if (!initialized_ || !gim_arm_ || !enabled_) {
         return false;
     }
 
@@ -233,7 +233,7 @@ bool HardwareInterface::write() {
         enforce_torque_limits(arm_params);
 
         // Send commands to arm motors
-        open_arm_->get_arm().mit_control_all(arm_params);
+        gim_arm_->get_arm().mit_control_all(arm_params);
 
         // Handle gripper if enabled
         if (config_->has_gripper() && command_.gripper) {
@@ -246,7 +246,7 @@ bool HardwareInterface::write() {
             double gripper_kp = config_->get_gripper_kp();
             double gripper_kd = config_->get_gripper_kd();
 
-            open_arm_->get_gripper().mit_control_all(
+            gim_arm_->get_gripper().mit_control_all(
                 {{gripper_kp, gripper_kd, motor_cmd, 0, 0}}
             );
         }
@@ -316,7 +316,7 @@ void HardwareInterface::set_effort_command(size_t joint_index, double effort) {
 }
 
 void HardwareInterface::return_to_zero() {
-    if (!initialized_ || !open_arm_) {
+    if (!initialized_ || !gim_arm_) {
         return;
     }
 
@@ -330,7 +330,7 @@ void HardwareInterface::return_to_zero() {
     for (size_t i = 0; i < dof; ++i) {
         arm_params.push_back({default_kp[i], default_kd[i], 0.0, 0.0, 0.0});
     }
-    open_arm_->get_arm().mit_control_all(arm_params);
+    gim_arm_->get_arm().mit_control_all(arm_params);
 
     // Return gripper to closed position if enabled
     if (config_->has_gripper()) {
@@ -341,13 +341,13 @@ void HardwareInterface::return_to_zero() {
         }
         double gripper_kp = config_->get_gripper_kp();
         double gripper_kd = config_->get_gripper_kd();
-        open_arm_->get_gripper().mit_control_all(
+        gim_arm_->get_gripper().mit_control_all(
             {{gripper_kp, gripper_kd, gripper_pos, 0.0, 0.0}}
         );
     }
 
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    open_arm_->recv_all();
+    gim_arm_->recv_all();
 
     // Also update command buffer to zero
     for (auto& cmd : command_.joints) {

@@ -220,10 +220,10 @@ public:
     void return_to_zero();
 
     /**
-     * @brief Get direct access to underlying OpenArm (advanced use).
-     * @return Pointer to OpenArm instance, or nullptr if not initialized
+     * @brief Get direct access to underlying GimArm (advanced use).
+     * @return Pointer to GimArm instance, or nullptr if not initialized
      */
-    arm6::can::socket::OpenArm* get_open_arm() { return open_arm_.get(); }
+    arm6::can::socket::GimArm* get_gim_arm() { return gim_arm_.get(); }
 
 private:
     // Configuration
@@ -234,7 +234,7 @@ private:
     bool enabled_ = false;
 
     // Hardware interface
-    std::unique_ptr<arm6::can::socket::OpenArm> open_arm_;
+    std::unique_ptr<arm6::can::socket::GimArm> gim_arm_;
 
     // State and command buffers
     ArmState state_;

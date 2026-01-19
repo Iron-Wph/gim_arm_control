@@ -18,15 +18,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(spdlog)
 
-# arm6_can library (from existing ROS workspace)
-# This path can be overridden via -DARM6_CAN_DIR=...
-set(ARM6_CAN_DIR "/home/zzhao300/code/ros2_ws/src/arm6_ros2/arm6_can" CACHE PATH "Path to arm6_can library")
-
-if(NOT EXISTS "${ARM6_CAN_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "arm6_can not found at ${ARM6_CAN_DIR}. Please set ARM6_CAN_DIR to the correct path.")
-endif()
-
-add_subdirectory(${ARM6_CAN_DIR} ${CMAKE_BINARY_DIR}/arm6_can EXCLUDE_FROM_ALL)
+# arm6_can library (included in this repository)
+add_subdirectory(arm6_can EXCLUDE_FROM_ALL)
 
 # Main library
 add_library(gim_arm_control
