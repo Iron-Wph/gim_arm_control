@@ -1,0 +1,225 @@
+#pragma once
+
+#include <arm6/damiao_motor/dm_motor_constants.hpp>
+#include <cstdint>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace gim_arm_control {
+
+/**
+ * @brief Base configuration interface for robot arms.
+ *
+ * This abstract class defines the interface for arm configurations.
+ * New arm types can be added by creating derived classes.
+ */
+struct ArmConfigBase {
+    // Common configuration
+    std::string can_interface = "can0";
+    bool enable_can_fd = true;
+    double torque_limit_ratio = 0.8;
+    bool enforce_position_limits = true;
+
+    virtual ~ArmConfigBase() = default;
+
+    // Pure virtual methods - must be implemented by derived classes
+    virtual size_t get_dof() const = 0;
+    virtual std::string get_arm_type() const = 0;
+    virtual const std::vector<double>& get_position_min_limits() const = 0;
+    virtual const std::vector<double>& get_position_max_limits() const = 0;
+    virtual const std::vector<double>& get_default_kp() const = 0;
+    virtual const std::vector<double>& get_default_kd() const = 0;
+    virtual const std::vector<double>& get_peak_torques() const = 0;
+    virtual const std::vector<double>& get_axis_signs() const = 0;
+    virtual const std::vector<arm6::damiao_motor::MotorType>& get_motor_types() const = 0;
+    virtual const std::vector<uint32_t>& get_send_can_ids() const = 0;
+    virtual const std::vector<uint32_t>& get_recv_can_ids() const = 0;
+
+    // Optional gripper support
+    virtual bool has_gripper() const { return false; }
+    virtual uint32_t get_gripper_send_can_id() const { return 0; }
+    virtual uint32_t get_gripper_recv_can_id() const { return 0; }
+    virtual arm6::damiao_motor::MotorType get_gripper_motor_type() const {
+        return arm6::damiao_motor::MotorType::DM4310;
+    }
+    virtual double get_gripper_kp() const { return 5.0; }
+    virtual double get_gripper_kd() const { return 0.1; }
+};
+
+/**
+ * @brief Configuration for the ARM6 6-DOF robot arm.
+ */
+class Arm6Config : public ArmConfigBase {
+public:
+    /**
+     * @brief Arm variant for bimanual setups.
+     */
+    enum class Variant {
+        SINGLE,  ///< Single arm (uses left arm limits)
+        LEFT,    ///< Left arm in bimanual setup
+        RIGHT    ///< Right arm in bimanual setup
+    };
+
+    Variant variant = Variant::SINGLE;
+
+    // Gripper settings
+    bool enable_gripper = false;
+    uint32_t gripper_send_can_id = 0x07;
+    uint32_t gripper_recv_can_id = 0x17;
+
+    // Gripper mapping (joint space <-> motor space)
+    double gripper_joint_closed = 0.0;
+    double gripper_joint_open = -0.20;
+    double gripper_motor_closed = 0.0;
+    double gripper_motor_open = 4.95;
+
+    Arm6Config() {
+        update_limits_for_variant();
+    }
+
+    explicit Arm6Config(Variant v) : variant(v) {
+        update_limits_for_variant();
+    }
+
+    size_t get_dof() const override { return 6; }
+    std::string get_arm_type() const override { return "arm6"; }
+
+    const std::vector<double>& get_position_min_limits() const override {
+        return position_min_limits_;
+    }
+
+    const std::vector<double>& get_position_max_limits() const override {
+        return position_max_limits_;
+    }
+
+    const std::vector<double>& get_default_kp() const override {
+        static const std::vector<double> kp = {60.0, 180.0, 100.0, 40.75, 6.0, 5.25};
+        return kp;
+    }
+
+    const std::vector<double>& get_default_kd() const override {
+        static const std::vector<double> kd = {1.98, 5.26, 3.68, 1.9, 0.498, 0.396};
+        return kd;
+    }
+
+    const std::vector<double>& get_peak_torques() const override {
+        static const std::vector<double> torques = {27.0, 27.0, 27.0, 7.0, 7.0, 7.0};
+        return torques;
+    }
+
+    const std::vector<double>& get_axis_signs() const override {
+        static const std::vector<double> signs = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+        return signs;
+    }
+
+    const std::vector<arm6::damiao_motor::MotorType>& get_motor_types() const override {
+        static const std::vector<arm6::damiao_motor::MotorType> types = {
+            arm6::damiao_motor::MotorType::DM4340,
+            arm6::damiao_motor::MotorType::DM4340,
+            arm6::damiao_motor::MotorType::DM4340,
+            arm6::damiao_motor::MotorType::DM4310,
+            arm6::damiao_motor::MotorType::DM4310,
+            arm6::damiao_motor::MotorType::DM4310
+        };
+        return types;
+    }
+
+    const std::vector<uint32_t>& get_send_can_ids() const override {
+        static const std::vector<uint32_t> ids = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+        return ids;
+    }
+
+    const std::vector<uint32_t>& get_recv_can_ids() const override {
+        static const std::vector<uint32_t> ids = {0x11, 0x12, 0x13, 0x14, 0x15, 0x16};
+        return ids;
+    }
+
+    // Gripper support
+    bool has_gripper() const override { return enable_gripper; }
+    uint32_t get_gripper_send_can_id() const override { return gripper_send_can_id; }
+    uint32_t get_gripper_recv_can_id() const override { return gripper_recv_can_id; }
+    arm6::damiao_motor::MotorType get_gripper_motor_type() const override {
+        return arm6::damiao_motor::MotorType::DM4310;
+    }
+    double get_gripper_kp() const override { return 5.0; }
+    double get_gripper_kd() const override { return 0.1; }
+
+    /**
+     * @brief Set the arm variant and update limits accordingly.
+     * @param v Arm variant
+     */
+    void set_variant(Variant v) {
+        variant = v;
+        update_limits_for_variant();
+    }
+
+    /**
+     * @brief Convert gripper joint value to motor radians.
+     * @param joint_value Gripper joint position
+     * @return Motor position in radians
+     */
+    double gripper_joint_to_motor(double joint_value) const {
+        double joint_range = gripper_joint_open - gripper_joint_closed;
+        if (joint_range == 0.0) return gripper_motor_closed;
+        double motor_range = gripper_motor_open - gripper_motor_closed;
+        return gripper_motor_closed +
+               (joint_value - gripper_joint_closed) * (motor_range / joint_range);
+    }
+
+    /**
+     * @brief Convert motor radians to gripper joint value.
+     * @param motor_radians Motor position in radians
+     * @return Gripper joint position
+     */
+    double gripper_motor_to_joint(double motor_radians) const {
+        double motor_range = gripper_motor_open - gripper_motor_closed;
+        if (motor_range == 0.0) return gripper_joint_closed;
+        double joint_range = gripper_joint_open - gripper_joint_closed;
+        return gripper_joint_closed +
+               (motor_radians - gripper_motor_closed) * (joint_range / motor_range);
+    }
+
+private:
+    std::vector<double> position_min_limits_;
+    std::vector<double> position_max_limits_;
+
+    void update_limits_for_variant() {
+        switch (variant) {
+            case Variant::RIGHT:
+                position_min_limits_ = {-1.267, -0.18, -1.5, -0.0, -1.6, -0.75};
+                position_max_limits_ = {1.267, 1.1, 1.6, 2.0, 1.48, 0.75};
+                break;
+            case Variant::SINGLE:
+            case Variant::LEFT:
+            default:
+                position_min_limits_ = {-1.4, -3.0, -3.5, -1.5, -1.5, -1.88};
+                position_max_limits_ = {1.4, 0.0, 0.0, 1.5, 1.5, 1.90};
+                break;
+        }
+    }
+};
+
+/**
+ * @brief Factory function to create arm configurations.
+ * @param type Arm type string (e.g., "arm6")
+ * @return Unique pointer to configuration, or nullptr if type unknown
+ */
+inline std::unique_ptr<ArmConfigBase> create_arm_config(const std::string& type) {
+    if (type == "arm6") {
+        return std::make_unique<Arm6Config>();
+    }
+    return nullptr;
+}
+
+/**
+ * @brief Factory function to create ARM6 configuration with specific variant.
+ * @param variant Arm variant (SINGLE, LEFT, RIGHT)
+ * @return Unique pointer to Arm6Config
+ */
+inline std::unique_ptr<Arm6Config> create_arm6_config(Arm6Config::Variant variant = Arm6Config::Variant::SINGLE) {
+    return std::make_unique<Arm6Config>(variant);
+}
+
+}  // namespace gim_arm_control
