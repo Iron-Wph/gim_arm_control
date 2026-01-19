@@ -1,0 +1,26 @@
+[build-system]
+requires = ["scikit-build-core>=0.5", "nanobind>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "gim_arm_control"
+version = "1.0.0"
+description = "Python bindings for GIM robot arm control"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+dependencies = [
+    "numpy",
+    "pin",  # Pinocchio
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov"]
+
+[tool.scikit-build]
+cmake.source-dir = "."
+wheel.packages = ["gim_arm_control"]
+cmake.build-type = "Release"
+
+[tool.scikit-build.cmake.define]
+CMAKE_BUILD_TYPE = "Release"
