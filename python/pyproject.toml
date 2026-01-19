@@ -12,6 +12,8 @@ license = {text = "MIT"}
 dependencies = [
     "numpy",
     "pin",  # Pinocchio
+    "placo",
+    "pynput"
 ]
 
 [project.optional-dependencies]

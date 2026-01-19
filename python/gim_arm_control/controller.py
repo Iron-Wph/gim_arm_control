@@ -1,0 +1,701 @@
+"""
+High-level GimArmController that unifies hardware interface, gravity compensation,
+and momentum observer components.
+
+This module provides a thread-safe controller class that manages the control loop
+in a background thread, allowing users to read state and set commands asynchronously.
+
+Example:
+    >>> from gim_arm_control import GimArmController, ControllerConfig, ControlMode
+    >>> config = ControllerConfig(can_interface="can0")
+    >>> controller = GimArmController(config)
+    >>> controller.start(return_to_zero=True)
+    >>> controller.set_mode(ControlMode.GRAVITY_COMP)
+    >>> reading = controller.get_reading()
+    >>> controller.stop()
+"""
+
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import List, Optional
+import threading
+import time
+
+import numpy as np
+
+import gim_arm_control as gim
+from .dynamics import GravityCompensator, MomentumObserver
+
+
+class ControlMode(Enum):
+    """Control modes for the arm controller."""
+    IDLE = auto()              # Hold position with high gains
+    GRAVITY_COMP = auto()      # Gravity feedforward + damping (free-floating)
+    MOMENTUM_OBSERVER = auto() # Gravity + external torque estimation
+    POSITION = auto()          # PD position control with gravity feedforward
+    TORQUE = auto()            # Direct torque command
+
+
+@dataclass
+class ControllerConfig:
+    """Configuration for GimArmController."""
+    can_interface: str = "can0"
+    enable_gripper: bool = True
+    control_rate_hz: float = 500.0
+    torque_limit_ratio: float = 0.8
+    gravity_scale: float = 0.9
+    observer_gain: float = 10.0
+    gravity_comp_damping: float = 0.5
+    urdf_path: Optional[str] = None
+
+    # Feedforward scales (matching ROS2 parameters)
+    inertia_scale: float = 1.0           # gravity_inertia_scale
+    coriolis_scale: float = 1.0          # gravity_coriolis_scale
+    external_torque_scale: float = 1.0   # momentum_observer_external_scale
+
+    # Default gains for IDLE and POSITION modes
+    default_kp: np.ndarray = field(default_factory=lambda: np.array([30.0, 30.0, 30.0, 15.0, 15.0, 15.0]))
+    default_kd: np.ndarray = field(default_factory=lambda: np.array([1.0, 1.0, 1.0, 0.5, 0.5, 0.5]))
+
+
+@dataclass
+class ArmReading:
+    """Thread-safe snapshot of arm state."""
+    position: np.ndarray         # (6,) rad
+    velocity: np.ndarray         # (6,) rad/s
+    effort: np.ndarray           # (6,) Nm
+    external_torque: Optional[np.ndarray]  # (6,) Nm, None if observer not active
+    timestamp: float             # time.time() when reading was taken
+    has_fault: bool
+    fault_joints: List[int]
+    diagnostics: List[gim.MotorDiagnostics]
+
+
+class GimArmController:
+    """
+    High-level controller for GIM robot arms.
+
+    This class unifies the HardwareInterface (CAN communication),
+    GravityCompensator (Pinocchio dynamics), and MomentumObserver
+    (external torque estimation) into a single, thread-safe interface.
+
+    The control loop runs in a background thread at the configured rate,
+    allowing users to read state and set commands asynchronously.
+
+    Example:
+        >>> config = ControllerConfig(can_interface="can0")
+        >>> controller = GimArmController(config)
+        >>> controller.start(return_to_zero=True)
+        >>> controller.set_mode(ControlMode.GRAVITY_COMP)
+        >>>
+        >>> while True:
+        ...     reading = controller.get_reading()
+        ...     print(f"Position: {reading.position}")
+        ...     time.sleep(0.1)
+        >>>
+        >>> controller.stop()
+    """
+
+    def __init__(self, config: ControllerConfig):
+        """
+        Initialize the controller.
+
+        Args:
+            config: Controller configuration.
+        """
+        self._config = config
+        self._dof = 6
+
+        # Create hardware configuration
+        self._arm_config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+        self._arm_config.can_interface = config.can_interface
+        self._arm_config.enable_gripper = config.enable_gripper
+        self._arm_config.torque_limit_ratio = config.torque_limit_ratio
+
+        # Hardware interface (created but not initialized yet)
+        self._hw: Optional[gim._HardwareInterfaceBase] = None
+
+        # Dynamics components (created lazily)
+        self._gravity_comp: Optional[GravityCompensator] = None
+        self._momentum_observer: Optional[MomentumObserver] = None
+
+        # Control state
+        self._mode = ControlMode.IDLE
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
+
+        # Thread synchronization
+        self._lock = threading.Lock()
+        self._reading_lock = threading.Lock()
+        self._command_lock = threading.Lock()
+
+        # Cached reading (double-buffered for thread safety)
+        self._reading: Optional[ArmReading] = None
+
+        # Command buffers
+        self._hold_position: Optional[np.ndarray] = None
+        self._target_position: Optional[np.ndarray] = None
+        self._target_velocity: Optional[np.ndarray] = None
+        self._target_kp: Optional[np.ndarray] = None
+        self._target_kd: Optional[np.ndarray] = None
+        self._torque_command: Optional[np.ndarray] = None
+        self._add_gravity_to_torque: bool = True
+        self._gripper_position: float = 0.0
+
+        # External torque estimate from observer
+        self._external_torque: Optional[np.ndarray] = None
+
+        # Desired trajectory for feedforward computation (from keyboard control)
+        self._desired_q: Optional[np.ndarray] = None
+        self._desired_dq: Optional[np.ndarray] = None
+        self._desired_ddq: Optional[np.ndarray] = None
+        self._has_desired_trajectory: bool = False
+
+    def start(self, return_to_zero: bool = True) -> bool:
+        """
+        Initialize hardware and start the control loop.
+
+        Args:
+            return_to_zero: If True, move to zero position during enable.
+
+        Returns:
+            True if started successfully, False otherwise.
+        """
+        with self._lock:
+            if self._running:
+                return True
+
+            # Create hardware interface
+            arm_config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+            arm_config.can_interface = self._config.can_interface
+            arm_config.enable_gripper = self._config.enable_gripper
+            arm_config.torque_limit_ratio = self._config.torque_limit_ratio
+
+            self._hw = gim.HardwareInterface(arm_config)
+
+            # Initialize
+            if not self._hw.initialize():
+                self._hw = None
+                return False
+
+            # Enable motors
+            if not self._hw.enable(return_to_zero):
+                self._hw = None
+                return False
+
+            self._dof = self._hw.get_dof()
+
+            # Initialize dynamics components
+            try:
+                self._gravity_comp = GravityCompensator.from_urdf(
+                    urdf_path=self._config.urdf_path,
+                    gravity_scale=self._config.gravity_scale,
+                )
+                self._momentum_observer = MomentumObserver.from_urdf(
+                    urdf_path=self._config.urdf_path,
+                    gain=self._config.observer_gain,
+                )
+            except Exception as e:
+                print(f"Warning: Failed to load dynamics model: {e}")
+                self._gravity_comp = None
+                self._momentum_observer = None
+
+            # Read initial state and set hold position
+            self._hw.read()
+            state = self._hw.get_state()
+            self._hold_position = np.array([state.joints[i].position for i in range(self._dof)])
+
+            # Initialize momentum observer
+            if self._momentum_observer is not None:
+                dq = np.array([state.joints[i].velocity for i in range(self._dof)])
+                self._momentum_observer.reset(self._hold_position, dq)
+
+            # Start control thread
+            self._running = True
+            self._thread = threading.Thread(target=self._control_loop, daemon=True)
+            self._thread.start()
+
+            return True
+
+    def stop(self) -> None:
+        """Stop the control loop and disable hardware."""
+        with self._lock:
+            if not self._running:
+                return
+
+            self._running = False
+
+        # Wait for thread to finish
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
+
+        # Disable hardware
+        if self._hw is not None:
+            self._hw.disable()
+            self._hw = None
+
+    def is_running(self) -> bool:
+        """Check if the controller is running."""
+        return self._running
+
+    def set_mode(self, mode: ControlMode) -> None:
+        """
+        Set the control mode.
+
+        When switching to IDLE mode, the current position is captured as the hold position.
+        When switching to MOMENTUM_OBSERVER mode, the observer is reset.
+
+        Args:
+            mode: The new control mode.
+        """
+        with self._lock:
+            old_mode = self._mode
+            self._mode = mode
+
+            # Capture hold position when entering IDLE
+            if mode == ControlMode.IDLE and old_mode != ControlMode.IDLE:
+                if self._reading is not None:
+                    self._hold_position = self._reading.position.copy()
+
+            # Reset observer when entering MOMENTUM_OBSERVER mode
+            if mode == ControlMode.MOMENTUM_OBSERVER and self._momentum_observer is not None:
+                if self._reading is not None:
+                    self._momentum_observer.reset(
+                        self._reading.position.copy(),
+                        self._reading.velocity.copy()
+                    )
+
+    def get_mode(self) -> ControlMode:
+        """Get the current control mode."""
+        with self._lock:
+            return self._mode
+
+    def get_reading(self) -> Optional[ArmReading]:
+        """
+        Get the latest arm reading (thread-safe).
+
+        Returns:
+            ArmReading snapshot, or None if not started.
+        """
+        with self._reading_lock:
+            return self._reading
+
+    def get_position(self) -> Optional[np.ndarray]:
+        """Get current joint positions."""
+        reading = self.get_reading()
+        return reading.position.copy() if reading else None
+
+    def get_velocity(self) -> Optional[np.ndarray]:
+        """Get current joint velocities."""
+        reading = self.get_reading()
+        return reading.velocity.copy() if reading else None
+
+    def get_effort(self) -> Optional[np.ndarray]:
+        """Get current joint efforts (torques)."""
+        reading = self.get_reading()
+        return reading.effort.copy() if reading else None
+
+    def get_external_torque(self) -> Optional[np.ndarray]:
+        """Get estimated external torque from momentum observer."""
+        reading = self.get_reading()
+        if reading and reading.external_torque is not None:
+            return reading.external_torque.copy()
+        return None
+
+    def set_position_target(
+        self,
+        position: np.ndarray,
+        velocity: Optional[np.ndarray] = None,
+        kp: Optional[np.ndarray] = None,
+        kd: Optional[np.ndarray] = None,
+    ) -> None:
+        """
+        Set position target for POSITION mode.
+
+        Args:
+            position: Target joint positions (rad), shape (dof,).
+            velocity: Target joint velocities (rad/s), shape (dof,). Defaults to zero.
+            kp: Position gains. Defaults to config.default_kp.
+            kd: Velocity gains. Defaults to config.default_kd.
+        """
+        position = np.asarray(position, dtype=np.float64)
+        if velocity is None:
+            velocity = np.zeros(self._dof)
+        else:
+            velocity = np.asarray(velocity, dtype=np.float64)
+
+        if kp is None:
+            kp = self._config.default_kp.copy()
+        else:
+            kp = np.asarray(kp, dtype=np.float64)
+
+        if kd is None:
+            kd = self._config.default_kd.copy()
+        else:
+            kd = np.asarray(kd, dtype=np.float64)
+
+        with self._command_lock:
+            self._target_position = position.copy()
+            self._target_velocity = velocity.copy()
+            self._target_kp = kp.copy()
+            self._target_kd = kd.copy()
+
+    def set_torque_command(
+        self,
+        torque: np.ndarray,
+        add_gravity_comp: bool = True,
+    ) -> None:
+        """
+        Set torque command for TORQUE mode.
+
+        Args:
+            torque: Joint torques (Nm), shape (dof,).
+            add_gravity_comp: If True, add gravity compensation to the command.
+        """
+        torque = np.asarray(torque, dtype=np.float64)
+
+        with self._command_lock:
+            self._torque_command = torque.copy()
+            self._add_gravity_to_torque = add_gravity_comp
+
+    def set_gripper(self, position: float) -> None:
+        """
+        Set gripper position.
+
+        Args:
+            position: Gripper position (0.0 = closed, 1.0 = open, or similar).
+        """
+        with self._command_lock:
+            self._gripper_position = position
+
+    def set_desired_trajectory(
+        self,
+        q_desired: np.ndarray,
+        dq_desired: np.ndarray,
+        ddq_desired: Optional[np.ndarray] = None,
+    ) -> None:
+        """
+        Set desired trajectory for feedforward computation in GRAVITY_COMP/MOMENTUM modes.
+
+        This computes and sends feedforward torques based on the desired trajectory:
+          τ_ff = g(q_des) + M(q_des)*ddq_des + C(q_des,dq_des)*dq_des - τ_ext (if momentum mode)
+
+        This is the key insight for keyboard control: feedforward is computed from the
+        desired trajectory (IK output), not actual robot state.
+
+        Args:
+            q_desired: Desired joint positions (rad), shape (dof,).
+            dq_desired: Desired joint velocities (rad/s), shape (dof,).
+            ddq_desired: Desired joint accelerations (rad/s^2), shape (dof,). Defaults to zero.
+        """
+        q_desired = np.asarray(q_desired, dtype=np.float64)
+        dq_desired = np.asarray(dq_desired, dtype=np.float64)
+
+        if ddq_desired is None:
+            ddq_desired = np.zeros(self._dof)
+        else:
+            ddq_desired = np.asarray(ddq_desired, dtype=np.float64)
+
+        with self._command_lock:
+            self._desired_q = q_desired.copy()
+            self._desired_dq = dq_desired.copy()
+            self._desired_ddq = ddq_desired.copy()
+            self._has_desired_trajectory = True
+
+    def clear_desired_trajectory(self) -> None:
+        """Clear the desired trajectory (revert to using actual state for feedforward)."""
+        with self._command_lock:
+            self._has_desired_trajectory = False
+            self._desired_q = None
+            self._desired_dq = None
+            self._desired_ddq = None
+
+    def get_gravity_torque(self, q: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        """
+        Get gravity compensation torque.
+
+        Args:
+            q: Joint positions. If None, uses current position.
+
+        Returns:
+            Gravity torque (Nm), or None if dynamics not available.
+        """
+        if self._gravity_comp is None:
+            return None
+
+        if q is None:
+            reading = self.get_reading()
+            if reading is None:
+                return None
+            q = reading.position
+
+        return self._gravity_comp.compute_gravity_only(q)
+
+    def get_mass_matrix(self, q: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        """
+        Get the mass matrix M(q).
+
+        Args:
+            q: Joint positions. If None, uses current position.
+
+        Returns:
+            Mass matrix (dof x dof), or None if dynamics not available.
+        """
+        if self._gravity_comp is None:
+            return None
+
+        if q is None:
+            reading = self.get_reading()
+            if reading is None:
+                return None
+            q = reading.position
+
+        return self._gravity_comp.get_mass_matrix(q)
+
+    def reset_momentum_observer(self) -> None:
+        """Reset the momentum observer state."""
+        with self._lock:
+            if self._momentum_observer is not None and self._reading is not None:
+                self._momentum_observer.reset(
+                    self._reading.position.copy(),
+                    self._reading.velocity.copy()
+                )
+
+    def get_dof(self) -> int:
+        """Get the number of degrees of freedom."""
+        return self._dof
+
+    def has_gripper(self) -> bool:
+        """Check if the gripper is enabled."""
+        return self._config.enable_gripper
+
+    def _control_loop(self) -> None:
+        """Background control loop running at control_rate_hz."""
+        dt = 1.0 / self._config.control_rate_hz
+        next_time = time.perf_counter()
+
+        while self._running:
+            self._control_step(dt)
+
+            # Sleep until next iteration
+            next_time += dt
+            sleep_time = next_time - time.perf_counter()
+            if sleep_time > 0:
+                time.sleep(sleep_time)
+            else:
+                # Overrun - reset timing
+                next_time = time.perf_counter()
+
+    def _control_step(self, dt: float) -> None:
+        """Execute a single control iteration."""
+        if self._hw is None:
+            return
+
+        # Read state
+        self._hw.read()
+        state = self._hw.get_state()
+
+        # Extract state as numpy arrays
+        q = np.array([state.joints[i].position for i in range(self._dof)])
+        dq = np.array([state.joints[i].velocity for i in range(self._dof)])
+        tau_measured = np.array([state.joints[i].effort for i in range(self._dof)])
+
+        # Get current mode
+        with self._lock:
+            mode = self._mode
+
+        # Update momentum observer if in appropriate mode
+        tau_ext = None
+        if mode == ControlMode.MOMENTUM_OBSERVER and self._momentum_observer is not None:
+            tau_ext = self._momentum_observer.update(q, dq, tau_measured, dt)
+
+        # Compute command based on mode
+        cmd = gim.ArmCommand.create(self._dof, self._config.enable_gripper)
+
+        if mode == ControlMode.IDLE:
+            self._compute_idle_command(cmd, q, dq)
+        elif mode == ControlMode.GRAVITY_COMP:
+            self._compute_gravity_comp_command(cmd, q, dq)
+        elif mode == ControlMode.MOMENTUM_OBSERVER:
+            self._compute_momentum_command(cmd, q, dq, tau_ext)
+        elif mode == ControlMode.POSITION:
+            self._compute_position_command(cmd, q, dq)
+        elif mode == ControlMode.TORQUE:
+            self._compute_torque_command(cmd, q)
+
+        # Set gripper command
+        if self._config.enable_gripper:
+            with self._command_lock:
+                cmd.gripper.position = self._gripper_position
+
+        # Write command
+        self._hw.set_command(cmd)
+        self._hw.write()
+
+        # Update reading cache
+        reading = ArmReading(
+            position=q.copy(),
+            velocity=dq.copy(),
+            effort=tau_measured.copy(),
+            external_torque=tau_ext.copy() if tau_ext is not None else None,
+            timestamp=time.time(),
+            has_fault=state.has_any_fault(),
+            fault_joints=[i for i in range(self._dof) if state.diagnostics[i].has_fault()],
+            diagnostics=list(state.diagnostics),
+        )
+
+        with self._reading_lock:
+            self._reading = reading
+
+    def _compute_idle_command(
+        self,
+        cmd: gim.ArmCommand,
+        q: np.ndarray,
+        dq: np.ndarray,
+    ) -> None:
+        """Compute IDLE mode command (hold position)."""
+        if self._hold_position is None:
+            self._hold_position = q.copy()
+
+        for i in range(self._dof):
+            cmd.joints[i].position = self._hold_position[i]
+            cmd.joints[i].velocity = 0.0
+            cmd.joints[i].effort = 0.0
+            cmd.joints[i].kp = self._config.default_kp[i]
+            cmd.joints[i].kd = self._config.default_kd[i]
+
+    def _compute_gravity_comp_command(
+        self,
+        cmd: gim.ArmCommand,
+        q: np.ndarray,
+        dq: np.ndarray,
+    ) -> None:
+        """Compute gravity compensation command with full dynamics.
+
+        Computes feedforward torque as:
+          τ_ff = gravity_scale * g(q) + inertia_scale * M(q)*ddq + coriolis_scale * C(q,dq)*dq
+
+        If a desired trajectory has been set via set_desired_trajectory(), uses that
+        for dynamics computation. Otherwise uses actual state.
+        """
+        # Check if we have a desired trajectory (from keyboard control)
+        with self._command_lock:
+            if self._has_desired_trajectory:
+                q_dyn = self._desired_q.copy()
+                dq_dyn = self._desired_dq.copy()
+                ddq_dyn = self._desired_ddq.copy()
+            else:
+                q_dyn = q.copy()
+                dq_dyn = dq.copy()
+                ddq_dyn = np.zeros(self._dof)
+
+        tau_ff = np.zeros(self._dof)
+
+        if self._gravity_comp is not None:
+            # Gravity term: gravity_scale * g(q)
+            tau_ff += self._config.gravity_scale * self._gravity_comp.compute_gravity_only(q_dyn)
+
+            # Inertia term: inertia_scale * M(q) * ddq
+            if np.any(np.abs(ddq_dyn) > 1e-6):
+                # Use full dynamics and subtract gravity to isolate M*ddq
+                tau_full = self._gravity_comp.compute_full_dynamics(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
+                tau_gravity = self._gravity_comp.compute_gravity_only(q_dyn)
+                tau_inertia = tau_full - tau_gravity
+                tau_ff += self._config.inertia_scale * tau_inertia
+
+            # Coriolis term: coriolis_scale * C(q, dq) * dq
+            if np.any(np.abs(dq_dyn) > 1e-6):
+                # Use full dynamics with zero acceleration and subtract gravity to isolate C*dq
+                tau_full = self._gravity_comp.compute_full_dynamics(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
+                tau_gravity = self._gravity_comp.compute_gravity_only(q_dyn)
+                tau_coriolis = tau_full - tau_gravity
+                tau_ff += self._config.coriolis_scale * tau_coriolis
+
+        # Damping term
+        tau_ff -= self._config.gravity_comp_damping * dq_dyn
+
+        for i in range(self._dof):
+            cmd.joints[i].position = q[i]  # Current position (not used with kp=0)
+            cmd.joints[i].velocity = 0.0
+            cmd.joints[i].effort = tau_ff[i]
+            cmd.joints[i].kp = 0.0  # No position control
+            cmd.joints[i].kd = 0.0  # Damping handled in tau_ff
+
+    def _compute_momentum_command(
+        self,
+        cmd: gim.ArmCommand,
+        q: np.ndarray,
+        dq: np.ndarray,
+        tau_ext: Optional[np.ndarray],
+    ) -> None:
+        """Compute momentum observer command with external torque compensation.
+
+        Same feedforward as gravity comp, but subtracts estimated external torque:
+          τ_ff = gravity_scale * g(q) + inertia_scale * M(q)*ddq + coriolis_scale * C(q,dq)*dq
+          τ_ff -= external_torque_scale * τ_ext
+        """
+        # First compute the same feedforward as gravity comp
+        self._compute_gravity_comp_command(cmd, q, dq)
+
+        # Then subtract estimated external torque for compensation
+        if tau_ext is not None:
+            for i in range(self._dof):
+                cmd.joints[i].effort -= self._config.external_torque_scale * tau_ext[i]
+
+    def _compute_position_command(
+        self,
+        cmd: gim.ArmCommand,
+        q: np.ndarray,
+        dq: np.ndarray,
+    ) -> None:
+        """Compute position control command with gravity feedforward."""
+        with self._command_lock:
+            target_pos = self._target_position
+            target_vel = self._target_velocity
+            kp = self._target_kp
+            kd = self._target_kd
+
+        # Use current position if no target set
+        if target_pos is None:
+            target_pos = q.copy()
+            target_vel = np.zeros(self._dof)
+            kp = self._config.default_kp.copy()
+            kd = self._config.default_kd.copy()
+
+        # Compute gravity feedforward
+        tau_g = np.zeros(self._dof)
+        if self._gravity_comp is not None:
+            tau_g = self._gravity_comp.compute_gravity_only(q)
+
+        for i in range(self._dof):
+            cmd.joints[i].position = target_pos[i]
+            cmd.joints[i].velocity = target_vel[i]
+            cmd.joints[i].effort = tau_g[i]  # Gravity feedforward
+            cmd.joints[i].kp = kp[i]
+            cmd.joints[i].kd = kd[i]
+
+    def _compute_torque_command(
+        self,
+        cmd: gim.ArmCommand,
+        q: np.ndarray,
+    ) -> None:
+        """Compute direct torque command."""
+        with self._command_lock:
+            torque = self._torque_command
+            add_gravity = self._add_gravity_to_torque
+
+        if torque is None:
+            torque = np.zeros(self._dof)
+
+        # Add gravity compensation if requested
+        if add_gravity and self._gravity_comp is not None:
+            tau_g = self._gravity_comp.compute_gravity_only(q)
+            torque = torque + tau_g
+
+        for i in range(self._dof):
+            cmd.joints[i].position = q[i]  # Current position (not used with kp=0)
+            cmd.joints[i].velocity = 0.0
+            cmd.joints[i].effort = torque[i]
+            cmd.joints[i].kp = 0.0
+            cmd.joints[i].kd = 0.0

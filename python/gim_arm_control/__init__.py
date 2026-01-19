@@ -44,6 +44,7 @@ from ._gim_arm_control_ext import (
 
 from .dynamics import GravityCompensator, MomentumObserver
 from .utils import get_default_urdf_path, load_arm6_model
+from .controller import GimArmController, ControllerConfig, ControlMode, ArmReading
 
 
 def HardwareInterface(config):
@@ -73,16 +74,20 @@ __all__ = [
     # Enums
     "MotorErrorCode",
     "Arm6Variant",
+    "ControlMode",
     # Structs
     "JointState",
     "MotorDiagnostics",
     "ArmState",
     "JointCommand",
     "ArmCommand",
+    "ControllerConfig",
+    "ArmReading",
     # Classes
     "ArmConfigBase",
     "Arm6Config",
     "HardwareInterface",
+    "GimArmController",
     # Factory functions
     "create_arm_config",
     "create_arm6_config",

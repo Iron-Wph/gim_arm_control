@@ -21,6 +21,10 @@ using namespace gim_arm_control;
 NB_MODULE(_gim_arm_control_ext, m) {
     m.doc() = "Python bindings for GIM robot arm control library";
 
+    // Suppress leak warnings - these are often false positives from Python
+    // interpreter shutdown ordering, not actual memory leaks
+    nb::set_leak_warnings(false);
+
     // ========== Enums ==========
 
     nb::enum_<MotorErrorCode>(m, "MotorErrorCode", "Motor error codes from Damiao motors")
@@ -67,10 +71,18 @@ NB_MODULE(_gim_arm_control_ext, m) {
 
     nb::class_<ArmState>(m, "ArmState", "Complete state of the arm")
         .def(nb::init<>())
-        .def_rw("joints", &ArmState::joints, "State of each joint")
-        .def_rw("diagnostics", &ArmState::diagnostics, "Diagnostics for each motor")
-        .def_rw("gripper", &ArmState::gripper, "Gripper state (if enabled)")
-        .def_rw("gripper_diagnostics", &ArmState::gripper_diagnostics, "Gripper diagnostics")
+        .def_prop_ro("joints", [](const ArmState& s) {
+            return std::vector<JointState>(s.joints);  // Return copy
+        }, "State of each joint")
+        .def_prop_ro("diagnostics", [](const ArmState& s) {
+            return std::vector<MotorDiagnostics>(s.diagnostics);  // Return copy
+        }, "Diagnostics for each motor")
+        .def_prop_ro("gripper", [](const ArmState& s) {
+            return s.gripper;  // Return copy of optional
+        }, "Gripper state (if enabled)")
+        .def_prop_ro("gripper_diagnostics", [](const ArmState& s) {
+            return s.gripper_diagnostics;  // Return copy of optional
+        }, "Gripper diagnostics")
         .def("num_joints", &ArmState::num_joints, "Get number of joints (excluding gripper)")
         .def("has_any_fault", &ArmState::has_any_fault, "Check if any motor has a fault")
         .def("__repr__", [](const ArmState& s) {
@@ -112,18 +124,24 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .def_rw("enforce_position_limits", &ArmConfigBase::enforce_position_limits, "Enforce position limits")
         .def("get_dof", &ArmConfigBase::get_dof, "Get number of degrees of freedom")
         .def("get_arm_type", &ArmConfigBase::get_arm_type, "Get arm type string")
-        .def("get_position_min_limits", &ArmConfigBase::get_position_min_limits,
-             nb::rv_policy::reference, "Get minimum position limits")
-        .def("get_position_max_limits", &ArmConfigBase::get_position_max_limits,
-             nb::rv_policy::reference, "Get maximum position limits")
-        .def("get_default_kp", &ArmConfigBase::get_default_kp,
-             nb::rv_policy::reference, "Get default Kp gains")
-        .def("get_default_kd", &ArmConfigBase::get_default_kd,
-             nb::rv_policy::reference, "Get default Kd gains")
-        .def("get_peak_torques", &ArmConfigBase::get_peak_torques,
-             nb::rv_policy::reference, "Get peak torques for each joint")
-        .def("get_axis_signs", &ArmConfigBase::get_axis_signs,
-             nb::rv_policy::reference, "Get axis sign conventions")
+        .def("get_position_min_limits", [](const ArmConfigBase& self) {
+            return std::vector<double>(self.get_position_min_limits());
+        }, "Get minimum position limits")
+        .def("get_position_max_limits", [](const ArmConfigBase& self) {
+            return std::vector<double>(self.get_position_max_limits());
+        }, "Get maximum position limits")
+        .def("get_default_kp", [](const ArmConfigBase& self) {
+            return std::vector<double>(self.get_default_kp());
+        }, "Get default Kp gains")
+        .def("get_default_kd", [](const ArmConfigBase& self) {
+            return std::vector<double>(self.get_default_kd());
+        }, "Get default Kd gains")
+        .def("get_peak_torques", [](const ArmConfigBase& self) {
+            return std::vector<double>(self.get_peak_torques());
+        }, "Get peak torques for each joint")
+        .def("get_axis_signs", [](const ArmConfigBase& self) {
+            return std::vector<double>(self.get_axis_signs());
+        }, "Get axis sign conventions")
         .def("has_gripper", &ArmConfigBase::has_gripper, "Check if gripper is enabled")
         .def("get_gripper_kp", &ArmConfigBase::get_gripper_kp, "Get gripper Kp gain")
         .def("get_gripper_kd", &ArmConfigBase::get_gripper_kd, "Get gripper Kd gain");
@@ -166,14 +184,14 @@ NB_MODULE(_gim_arm_control_ext, m) {
              "Read current state from all motors")
         .def("write", &HardwareInterface::write,
              "Write commands to all motors")
-        .def("get_state", &HardwareInterface::get_state,
-             nb::rv_policy::reference,
-             "Get the current state (after calling read())")
+        .def("get_state", [](const HardwareInterface& self) {
+            return self.get_state();  // Returns copy - avoids ownership issues
+        }, "Get the current state (after calling read())")
         .def("set_command", &HardwareInterface::set_command, "cmd"_a,
              "Set the command to send (before calling write())")
-        .def("get_command", &HardwareInterface::get_command,
-             nb::rv_policy::reference,
-             "Get the current command buffer")
+        .def("get_command", [](const HardwareInterface& self) {
+            return self.get_command();  // Returns copy - avoids ownership issues
+        }, "Get the current command buffer")
         // Direct access
         .def("get_position", &HardwareInterface::get_position, "joint_index"_a,
              "Get position of a single joint (after read())")
@@ -193,7 +211,7 @@ NB_MODULE(_gim_arm_control_ext, m) {
         // Configuration
         .def("get_config", &HardwareInterface::get_config,
              nb::rv_policy::reference,
-             "Get the configuration (read-only)")
+             "Get the configuration (read-only, do not store reference)")
         .def("get_dof", &HardwareInterface::get_dof,
              "Get number of DOF (excluding gripper)")
         .def("has_gripper", &HardwareInterface::has_gripper,

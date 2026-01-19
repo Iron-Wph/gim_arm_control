@@ -11,8 +11,8 @@ The arm will compensate for gravity, allowing you to freely move it by hand.
 This is useful for kinesthetic teaching and lead-through programming.
 
 Usage:
-    python gravity_compensation.py --can can0 --variant single
-    python gravity_compensation.py --can can0 --variant left --collision-detect
+    python gravity_compensation.py --can can0
+    python gravity_compensation.py --can can0 --collision-detect
 """
 
 import argparse
@@ -39,12 +39,6 @@ def main():
         "-c", "--can",
         default="can0",
         help="CAN interface (default: can0)"
-    )
-    parser.add_argument(
-        "-v", "--variant",
-        choices=["single", "left", "right"],
-        default="single",
-        help="Arm variant (default: single)"
     )
     parser.add_argument(
         "-g", "--gripper",
@@ -89,17 +83,8 @@ def main():
     # Initialize logging
     gim.init_logging("info")
 
-    # Map variant string to enum
-    variant_map = {
-        "single": gim.Arm6Variant.SINGLE,
-        "left": gim.Arm6Variant.LEFT,
-        "right": gim.Arm6Variant.RIGHT,
-    }
-    variant = variant_map[args.variant]
-
     print("=== GIM Arm Gravity Compensation Example ===")
     print(f"CAN interface: {args.can}")
-    print(f"Variant: {args.variant}")
     print(f"Gripper: {'enabled' if args.gripper else 'disabled'}")
     print(f"Gravity scale: {args.gravity_scale}")
     print(f"Kp: {args.kp}, Kd: {args.kd}")
@@ -107,7 +92,7 @@ def main():
     print("Press Ctrl+C to exit\n")
 
     # Create configuration
-    config = gim.create_arm6_config(variant)
+    config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
     config.can_interface = args.can
     config.enable_gripper = args.gripper
     config.torque_limit_ratio = 0.8
