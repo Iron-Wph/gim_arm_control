@@ -395,8 +395,8 @@ class KeyboardTeleop:
             self.controller.set_position_target(joints, velocities)
 
         elif mode in (ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER):
-            # Send desired trajectory for feedforward computation
-            self.controller.set_desired_trajectory(joints, velocities, accelerations)
+            # Send feedforward target for dynamics computation
+            self.controller.set_feedforward_target(joints, velocities, accelerations)
 
         # Gripper control for all active modes
         if mode in (ControlMode.POSITION, ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER):

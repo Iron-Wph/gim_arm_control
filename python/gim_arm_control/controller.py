@@ -87,7 +87,7 @@ class ControllerConfig:
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
 
-    # Trajectory tracking gains for GRAVITY_COMP/MOMENTUM modes when using set_desired_trajectory()
+    # Trajectory tracking gains for GRAVITY_COMP/MOMENTUM modes when using set_feedforward_target()
     # These match the ROS2 hardware defaults for consistent stiffness
     trajectory_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 180.0, 100.0, 40.75, 6.0, 5.25]))
     trajectory_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 5.26, 3.68, 1.9, 0.498, 0.396]))
@@ -190,7 +190,7 @@ class GimArmController:
         self._desired_q: Optional[np.ndarray] = None
         self._desired_dq: Optional[np.ndarray] = None
         self._desired_ddq: Optional[np.ndarray] = None
-        self._has_desired_trajectory: bool = False
+        self._has_feedforward_target: bool = False
 
     def _parse_feedforward_mode(self) -> Tuple[bool, bool, bool]:
         """Parse feedforward mode string like 'gravity,inertia,coriolis'.
@@ -439,20 +439,20 @@ class GimArmController:
         with self._command_lock:
             self._gripper_position = position
 
-    def set_desired_trajectory(
+    def set_feedforward_target(
         self,
         q_desired: np.ndarray,
         dq_desired: np.ndarray,
         ddq_desired: Optional[np.ndarray] = None,
     ) -> None:
         """
-        Set desired trajectory for feedforward computation in GRAVITY_COMP/MOMENTUM modes.
+        Set feedforward target for GRAVITY_COMP/MOMENTUM modes.
 
-        This computes and sends feedforward torques based on the desired trajectory:
+        This computes and sends feedforward torques based on the target state:
           τ_ff = g(q_des) + M(q_des)*ddq_des + C(q_des,dq_des)*dq_des - τ_ext (if momentum mode)
 
         This is the key insight for keyboard control: feedforward is computed from the
-        desired trajectory (IK output), not actual robot state.
+        target state (IK output), not actual robot state.
 
         Args:
             q_desired: Desired joint positions (rad), shape (dof,).
@@ -471,12 +471,12 @@ class GimArmController:
             self._desired_q = q_desired.copy()
             self._desired_dq = dq_desired.copy()
             self._desired_ddq = ddq_desired.copy()
-            self._has_desired_trajectory = True
+            self._has_feedforward_target = True
 
-    def clear_desired_trajectory(self) -> None:
-        """Clear the desired trajectory (revert to using actual state for feedforward)."""
+    def clear_feedforward_target(self) -> None:
+        """Clear the feedforward target (revert to using actual state for feedforward)."""
         with self._command_lock:
-            self._has_desired_trajectory = False
+            self._has_feedforward_target = False
             self._desired_q = None
             self._desired_dq = None
             self._desired_ddq = None
@@ -649,13 +649,13 @@ class GimArmController:
           - "gravity,coriolis": τ_ff = gravity_scale * g(q) + coriolis_scale * C(q,dq)*dq
           - "full": all terms
 
-        If a desired trajectory has been set via set_desired_trajectory(), uses that
+        If a feedforward target has been set via set_feedforward_target(), uses that
         for dynamics computation AND enables position tracking with trajectory_kp/kd.
         Otherwise uses actual state with pure feedforward (compliant mode).
         """
         # Check if we have a desired trajectory (from keyboard control)
         with self._command_lock:
-            has_trajectory = self._has_desired_trajectory
+            has_trajectory = self._has_feedforward_target
             if has_trajectory:
                 q_dyn = self._desired_q.copy()
                 dq_dyn = self._desired_dq.copy()

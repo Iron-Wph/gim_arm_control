@@ -107,7 +107,85 @@ finally:
     arm.disable()
 ```
 
-### Gravity Compensation Example
+### High-Level Controller (Recommended)
+
+```python
+from gim_arm_control import GimArmController, ControllerConfig, ControlMode
+import time
+
+# Create controller with configuration
+config = ControllerConfig(
+    can_interface="can0",
+    enable_gripper=True,
+    feedforward_mode="full",  # gravity + inertia + coriolis
+)
+controller = GimArmController(config)
+
+# Start controller (runs control loop in background thread at 500 Hz)
+controller.start(return_to_zero=True)
+controller.set_mode(ControlMode.GRAVITY_COMP)
+
+try:
+    while True:
+        # Thread-safe state reading
+        reading = controller.get_reading()
+        print(f"Position: {reading.position}")
+        print(f"External torque: {reading.external_torque}")
+
+        # For trajectory tracking (e.g., from IK solver):
+        # controller.set_feedforward_target(q_desired, dq_desired, ddq_desired)
+
+        time.sleep(0.1)
+except KeyboardInterrupt:
+    pass
+finally:
+    controller.stop()
+```
+
+### Control Modes
+
+- `ControlMode.IDLE`: Hold position with high gains (no keyboard control)
+- `ControlMode.GRAVITY_COMP`: Feedforward gravity/inertia/coriolis + damping (free-floating)
+- `ControlMode.MOMENTUM_OBSERVER`: GRAVITY_COMP + external torque compensation
+- `ControlMode.POSITION`: PD position control with gravity feedforward
+- `ControlMode.TORQUE`: Direct torque command
+
+### ControllerConfig Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `can_interface` | "can0" | CAN interface name |
+| `enable_gripper` | True | Enable gripper control |
+| `control_rate_hz` | 500.0 | Control loop frequency |
+| `feedforward_mode` | "gravity" | "gravity", "gravity,inertia", "gravity,coriolis", or "full" |
+| `gravity_scale` | 1.0 | Gravity feedforward scaling |
+| `inertia_scale` | 1.0 | Inertia feedforward scaling |
+| `coriolis_scale` | 1.0 | Coriolis feedforward scaling |
+| `observer_gain` | 10.0 | Momentum observer gain |
+| `gravity_comp_damping` | 0.5 | Damping in compliant mode |
+| `trajectory_kp` | [60, 180, 100, 40.75, 6, 5.25] | Position gains for trajectory tracking |
+| `trajectory_kd` | [1.98, 5.26, 3.68, 1.9, 0.498, 0.396] | Velocity gains for trajectory tracking |
+
+### GimArmController Methods
+
+| Method | Description |
+|--------|-------------|
+| `start(return_to_zero)` | Initialize hardware and start control thread |
+| `stop()` | Stop control thread and disable hardware |
+| `set_mode(mode)` | Set control mode |
+| `get_reading()` | Get thread-safe state snapshot (ArmReading) |
+| `get_position()` | Get current joint positions |
+| `get_velocity()` | Get current joint velocities |
+| `get_effort()` | Get current joint efforts |
+| `get_external_torque()` | Get estimated external torques |
+| `set_position_target(pos, vel, kp, kd)` | Set target for POSITION mode |
+| `set_torque_command(torque, add_gravity)` | Set command for TORQUE mode |
+| `set_feedforward_target(q, dq, ddq)` | Set desired trajectory for dynamics feedforward |
+| `set_gripper(position)` | Set gripper position |
+| `get_gravity_torque(q)` | Get gravity compensation torque |
+| `get_mass_matrix(q)` | Get mass matrix M(q) |
+
+### Low-Level Gravity Compensation Example
 
 ```python
 import gim_arm_control as gim
@@ -160,8 +238,15 @@ finally:
 
 - `MotorErrorCode`: Motor error codes (DISABLED, ENABLED, OVERVOLTAGE, etc.)
 - `Arm6Variant`: Arm variant (SINGLE, LEFT, RIGHT)
+- `ControlMode`: Control modes (IDLE, GRAVITY_COMP, MOMENTUM_OBSERVER, POSITION, TORQUE)
 
-### Classes
+### High-Level Classes
+
+- `GimArmController`: Thread-safe controller with background control loop
+- `ControllerConfig`: Configuration dataclass for GimArmController
+- `ArmReading`: Thread-safe state snapshot (position, velocity, effort, external_torque, diagnostics)
+
+### Low-Level Classes (C++ Bindings)
 
 - `JointState`: Joint state (position, velocity, effort)
 - `MotorDiagnostics`: Motor diagnostics (error_code, temperatures)
@@ -174,9 +259,9 @@ finally:
 
 ### Dynamics Classes
 
-- `GravityCompensator`: Computes gravity compensation torques
+- `GravityCompensator`: Computes gravity compensation torques using Pinocchio
 - `MomentumObserver`: Estimates external torques using momentum observer
-- `CollisionDetector`: Detects collisions using momentum observer
+- `CollisionDetector`: Detects collisions using momentum observer thresholding
 
 ### Factory Functions
 
@@ -195,14 +280,20 @@ finally:
 Run the examples from the `examples/` directory:
 
 ```bash
-# Basic position hold
-python examples/basic_control.py --can can0 --variant single
+# Keyboard teleop with IK (recommended - uses GimArmController)
+python examples/keyboard_control.py --can can0
 
-# Gravity compensation (arm floats)
+# Gravity compensation with GimArmController
+python examples/controller_demo.py --can can0
+
+# Low-level gravity compensation (arm floats)
 python examples/gravity_compensation.py --can can0
 
 # With collision detection
 python examples/gravity_compensation.py --can can0 --collision-detect
+
+# Basic position hold (low-level HardwareInterface)
+python examples/basic_control.py --can can0 --variant single
 ```
 
 ## Environment Variables
