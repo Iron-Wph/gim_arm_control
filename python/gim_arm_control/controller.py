@@ -15,15 +15,23 @@ Example:
     >>> controller.stop()
 """
 
-from dataclasses import dataclass, field
-from enum import Enum, auto
-from typing import List, Optional
 import threading
 import time
+from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import List, Optional, Tuple
 
 import numpy as np
 
 import gim_arm_control as gim
+
+from .constants import (
+    ARM6_PEAK_TORQUES,
+    ARM6_VELOCITY_LIMITS,
+    DEFAULT_COULOMB_DEADBAND,
+    DEFAULT_COULOMB_FRICTION,
+    DEFAULT_VISCOUS_FRICTION,
+)
 from .dynamics import GravityCompensator, MomentumObserver
 
 
@@ -43,7 +51,7 @@ class ControllerConfig:
     enable_gripper: bool = True
     control_rate_hz: float = 500.0
     torque_limit_ratio: float = 0.8
-    gravity_scale: float = 0.9
+    gravity_scale: float = 1.0
     observer_gain: float = 10.0
     gravity_comp_damping: float = 0.5
     urdf_path: Optional[str] = None
@@ -56,6 +64,36 @@ class ControllerConfig:
     # Default gains for IDLE and POSITION modes
     default_kp: np.ndarray = field(default_factory=lambda: np.array([30.0, 30.0, 30.0, 15.0, 15.0, 15.0]))
     default_kd: np.ndarray = field(default_factory=lambda: np.array([1.0, 1.0, 1.0, 0.5, 0.5, 0.5]))
+
+    # Friction model parameters (matching ROS2)
+    coulomb_friction: float = DEFAULT_COULOMB_FRICTION
+    viscous_friction: float = DEFAULT_VISCOUS_FRICTION
+    coulomb_deadband: float = DEFAULT_COULOMB_DEADBAND
+
+    # Per-joint options for momentum observer (matching ROS2)
+    observer_gains: Optional[np.ndarray] = None          # Per-joint observer gains
+    coulomb_frictions: Optional[np.ndarray] = None       # Per-joint Coulomb friction
+    viscous_frictions: Optional[np.ndarray] = None       # Per-joint viscous friction
+    velocity_limits: Optional[np.ndarray] = None         # Per-joint velocity limits
+    observe_mask: Optional[np.ndarray] = None            # Bool array: which joints to observe
+    joint_multipliers: Optional[np.ndarray] = None       # Output scale per joint
+
+    # Torque limiting (matching ROS2)
+    torque_limit: float = 0.0                            # Absolute torque limit (0 = use ratio)
+    gravity_torque_limit: float = 0.0                    # Absolute limit for gravity comp
+    gravity_torque_limit_ratio: float = 0.8              # Ratio of peak for gravity comp
+    peak_torques: Optional[np.ndarray] = None            # Per-joint peak torques
+
+    # Feedforward mode (matching ROS2)
+    feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
+
+    # Trajectory tracking gains for GRAVITY_COMP/MOMENTUM modes when using set_desired_trajectory()
+    # These match the ROS2 hardware defaults for consistent stiffness
+    trajectory_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 180.0, 100.0, 40.75, 6.0, 5.25]))
+    trajectory_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 5.26, 3.68, 1.9, 0.498, 0.396]))
+
+    # Debug options
+    enable_motor_debug_log: bool = False
 
 
 @dataclass
@@ -119,6 +157,9 @@ class GimArmController:
         self._gravity_comp: Optional[GravityCompensator] = None
         self._momentum_observer: Optional[MomentumObserver] = None
 
+        # Parse feedforward mode once
+        self._ff_gravity, self._ff_inertia, self._ff_coriolis = self._parse_feedforward_mode()
+
         # Control state
         self._mode = ControlMode.IDLE
         self._running = False
@@ -150,6 +191,18 @@ class GimArmController:
         self._desired_dq: Optional[np.ndarray] = None
         self._desired_ddq: Optional[np.ndarray] = None
         self._has_desired_trajectory: bool = False
+
+    def _parse_feedforward_mode(self) -> Tuple[bool, bool, bool]:
+        """Parse feedforward mode string like 'gravity,inertia,coriolis'.
+
+        Returns:
+            Tuple of (include_gravity, include_inertia, include_coriolis).
+        """
+        mode_str = self._config.feedforward_mode.lower()
+        tokens = {t.strip() for t in mode_str.replace("|", ",").split(",") if t.strip()}
+        if "full" in tokens:
+            return (True, True, True)
+        return ("gravity" in tokens, "inertia" in tokens, "coriolis" in tokens)
 
     def start(self, return_to_zero: bool = True) -> bool:
         """
@@ -185,15 +238,32 @@ class GimArmController:
 
             self._dof = self._hw.get_dof()
 
+            # Get peak torques (use config or default)
+            peak_torques = self._config.peak_torques
+            if peak_torques is None:
+                peak_torques = ARM6_PEAK_TORQUES[:self._dof].copy()
+
             # Initialize dynamics components
             try:
                 self._gravity_comp = GravityCompensator.from_urdf(
                     urdf_path=self._config.urdf_path,
                     gravity_scale=self._config.gravity_scale,
+                    torque_limit=self._config.gravity_torque_limit,
+                    torque_limit_ratio=self._config.gravity_torque_limit_ratio,
+                    velocity_limits=self._config.velocity_limits,
+                    peak_torques=peak_torques,
                 )
                 self._momentum_observer = MomentumObserver.from_urdf(
                     urdf_path=self._config.urdf_path,
                     gain=self._config.observer_gain,
+                    gains=self._config.observer_gains,
+                    coulomb_friction=self._config.coulomb_friction,
+                    coulomb_frictions=self._config.coulomb_frictions,
+                    viscous_friction=self._config.viscous_friction,
+                    viscous_frictions=self._config.viscous_frictions,
+                    coulomb_deadband=self._config.coulomb_deadband,
+                    observe_mask=self._config.observe_mask,
+                    joint_multipliers=self._config.joint_multipliers,
                 )
             except Exception as e:
                 print(f"Warning: Failed to load dynamics model: {e}")
@@ -573,15 +643,20 @@ class GimArmController:
     ) -> None:
         """Compute gravity compensation command with full dynamics.
 
-        Computes feedforward torque as:
-          τ_ff = gravity_scale * g(q) + inertia_scale * M(q)*ddq + coriolis_scale * C(q,dq)*dq
+        Computes feedforward torque based on feedforward_mode config:
+          - "gravity": τ_ff = gravity_scale * g(q)
+          - "gravity,inertia": τ_ff = gravity_scale * g(q) + inertia_scale * M(q)*ddq
+          - "gravity,coriolis": τ_ff = gravity_scale * g(q) + coriolis_scale * C(q,dq)*dq
+          - "full": all terms
 
         If a desired trajectory has been set via set_desired_trajectory(), uses that
-        for dynamics computation. Otherwise uses actual state.
+        for dynamics computation AND enables position tracking with trajectory_kp/kd.
+        Otherwise uses actual state with pure feedforward (compliant mode).
         """
         # Check if we have a desired trajectory (from keyboard control)
         with self._command_lock:
-            if self._has_desired_trajectory:
+            has_trajectory = self._has_desired_trajectory
+            if has_trajectory:
                 q_dyn = self._desired_q.copy()
                 dq_dyn = self._desired_dq.copy()
                 ddq_dyn = self._desired_ddq.copy()
@@ -593,11 +668,12 @@ class GimArmController:
         tau_ff = np.zeros(self._dof)
 
         if self._gravity_comp is not None:
-            # Gravity term: gravity_scale * g(q)
-            tau_ff += self._config.gravity_scale * self._gravity_comp.compute_gravity_only(q_dyn)
+            # Gravity term (always included if ff_gravity is set)
+            if self._ff_gravity:
+                tau_ff += self._config.gravity_scale * self._gravity_comp.compute_gravity_only(q_dyn)
 
             # Inertia term: inertia_scale * M(q) * ddq
-            if np.any(np.abs(ddq_dyn) > 1e-6):
+            if self._ff_inertia and np.any(np.abs(ddq_dyn) > 1e-6):
                 # Use full dynamics and subtract gravity to isolate M*ddq
                 tau_full = self._gravity_comp.compute_full_dynamics(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
                 tau_gravity = self._gravity_comp.compute_gravity_only(q_dyn)
@@ -605,22 +681,33 @@ class GimArmController:
                 tau_ff += self._config.inertia_scale * tau_inertia
 
             # Coriolis term: coriolis_scale * C(q, dq) * dq
-            if np.any(np.abs(dq_dyn) > 1e-6):
+            if self._ff_coriolis and np.any(np.abs(dq_dyn) > 1e-6):
                 # Use full dynamics with zero acceleration and subtract gravity to isolate C*dq
                 tau_full = self._gravity_comp.compute_full_dynamics(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
                 tau_gravity = self._gravity_comp.compute_gravity_only(q_dyn)
                 tau_coriolis = tau_full - tau_gravity
                 tau_ff += self._config.coriolis_scale * tau_coriolis
 
-        # Damping term
-        tau_ff -= self._config.gravity_comp_damping * dq_dyn
+        # When compliant mode (no trajectory): add damping to feedforward
+        # When trajectory tracking: damping handled by motor kd feedback
+        if not has_trajectory:
+            tau_ff -= self._config.gravity_comp_damping * dq
 
         for i in range(self._dof):
-            cmd.joints[i].position = q[i]  # Current position (not used with kp=0)
-            cmd.joints[i].velocity = 0.0
-            cmd.joints[i].effort = tau_ff[i]
-            cmd.joints[i].kp = 0.0  # No position control
-            cmd.joints[i].kd = 0.0  # Damping handled in tau_ff
+            if has_trajectory:
+                # Trajectory tracking mode: use desired position/velocity with feedback gains
+                cmd.joints[i].position = q_dyn[i]
+                cmd.joints[i].velocity = dq_dyn[i]
+                cmd.joints[i].effort = tau_ff[i]
+                cmd.joints[i].kp = self._config.trajectory_kp[i]
+                cmd.joints[i].kd = self._config.trajectory_kd[i]
+            else:
+                # Compliant mode: pure feedforward, no position tracking
+                cmd.joints[i].position = q[i]
+                cmd.joints[i].velocity = 0.0
+                cmd.joints[i].effort = tau_ff[i]
+                cmd.joints[i].kp = 0.0
+                cmd.joints[i].kd = 0.0
 
     def _compute_momentum_command(
         self,

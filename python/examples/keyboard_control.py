@@ -187,11 +187,11 @@ class KeyboardTeleop:
         self.current_link = "tool0"  # or "mid"
         self.gripper_position = GRIPPER_CLOSED
 
-        # Velocity and acceleration filtering
+        # Velocity and acceleration filtering (matching ROS2 arm6_keyboard_teleop.py)
         self.prev_joints = np.zeros(self.dof)
         self.prev_velocities = np.zeros(self.dof)
         self.velocity_filter = ButterworthFilter(4.0, DT, self.dof)
-        self.accel_filter = ButterworthFilter(2.0, DT, self.dof)  # Lower cutoff for acceleration
+        self.accel_filter = ButterworthFilter(6.0, DT, self.dof)  # Match ROS2: 6.0 Hz
 
         # Reset state
         self.reset_steps = 0
@@ -380,6 +380,11 @@ class KeyboardTeleop:
         raw_accelerations = (velocities - self.prev_velocities) / DT
         accelerations = self.accel_filter.process(raw_accelerations)
 
+        # Zero velocities/accelerations during reset (match ROS2)
+        if self.reset_steps > 0:
+            velocities = np.zeros_like(velocities)
+            accelerations = np.zeros_like(accelerations)
+
         self.prev_joints = joints.copy()
         self.prev_velocities = velocities.copy()
 
@@ -507,6 +512,7 @@ def main():
     config = ControllerConfig(
         can_interface=args.can,
         enable_gripper=not args.no_gripper,
+        feedforward_mode="full",  # Enable g + M*ddq + C*dq for GRAVITY_COMP/MOMENTUM modes
     )
 
     # Create controller

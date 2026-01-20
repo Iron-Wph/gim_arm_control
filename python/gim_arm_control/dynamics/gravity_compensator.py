@@ -5,6 +5,7 @@ from typing import Optional
 import numpy as np
 import pinocchio as pin
 
+from ..constants import ARM6_PEAK_TORQUES, ARM6_VELOCITY_LIMITS
 from ..utils.urdf_loader import get_default_urdf_path, load_arm6_model
 
 
@@ -30,6 +31,10 @@ class GravityCompensator:
         data: pin.Data,
         gravity_scale: float = 1.0,
         torque_limits: Optional[np.ndarray] = None,
+        torque_limit: float = 0.0,
+        torque_limit_ratio: float = 0.8,
+        velocity_limits: Optional[np.ndarray] = None,
+        peak_torques: Optional[np.ndarray] = None,
     ):
         """
         Initialize the gravity compensator.
@@ -38,13 +43,46 @@ class GravityCompensator:
             model: Pinocchio model.
             data: Pinocchio data.
             gravity_scale: Scale factor for gravity (1.0 = full compensation).
-            torque_limits: Optional torque limits for clamping output.
+            torque_limits: Optional torque limits for clamping output (legacy).
+            torque_limit: Absolute torque limit in Nm (0.0 = use ratio instead).
+            torque_limit_ratio: Ratio of peak torque to use as limit (default 0.8).
+            velocity_limits: Optional per-joint velocity limits (rad/s).
+            peak_torques: Per-joint peak torques (Nm). Defaults to ARM6_PEAK_TORQUES.
         """
         self.model = model
         self.data = data
         self.gravity_scale = gravity_scale
         self.torque_limits = torque_limits
+        self.torque_limit = torque_limit
+        self.torque_limit_ratio = torque_limit_ratio
         self.nv = model.nv
+
+        # Peak torques for ratio-based limiting
+        if peak_torques is not None:
+            self.peak_torques = np.asarray(peak_torques, dtype=np.float64)
+        else:
+            # Use default ARM6 peak torques, truncate/pad if needed
+            self.peak_torques = ARM6_PEAK_TORQUES[:self.nv].copy()
+            if len(self.peak_torques) < self.nv:
+                # Pad with last value if model has more joints
+                pad_val = self.peak_torques[-1] if len(self.peak_torques) > 0 else 10.0
+                self.peak_torques = np.concatenate([
+                    self.peak_torques,
+                    np.full(self.nv - len(self.peak_torques), pad_val)
+                ])
+
+        # Velocity limits
+        if velocity_limits is not None:
+            self.velocity_limits = np.asarray(velocity_limits, dtype=np.float64)
+        else:
+            # Use default ARM6 velocity limits, truncate/pad if needed
+            self.velocity_limits = ARM6_VELOCITY_LIMITS[:self.nv].copy()
+            if len(self.velocity_limits) < self.nv:
+                pad_val = self.velocity_limits[-1] if len(self.velocity_limits) > 0 else 1.0
+                self.velocity_limits = np.concatenate([
+                    self.velocity_limits,
+                    np.full(self.nv - len(self.velocity_limits), pad_val)
+                ])
 
     @classmethod
     def from_urdf(
@@ -52,6 +90,10 @@ class GravityCompensator:
         urdf_path: Optional[str] = None,
         gravity_scale: float = 1.0,
         torque_limits: Optional[np.ndarray] = None,
+        torque_limit: float = 0.0,
+        torque_limit_ratio: float = 0.8,
+        velocity_limits: Optional[np.ndarray] = None,
+        peak_torques: Optional[np.ndarray] = None,
     ) -> "GravityCompensator":
         """
         Create a GravityCompensator from a URDF file.
@@ -59,7 +101,11 @@ class GravityCompensator:
         Args:
             urdf_path: Path to URDF file. If None, uses default ARM6 URDF.
             gravity_scale: Scale factor for gravity (1.0 = full compensation).
-            torque_limits: Optional torque limits for clamping output.
+            torque_limits: Optional torque limits for clamping output (legacy).
+            torque_limit: Absolute torque limit in Nm (0.0 = use ratio instead).
+            torque_limit_ratio: Ratio of peak torque to use as limit (default 0.8).
+            velocity_limits: Optional per-joint velocity limits (rad/s).
+            peak_torques: Per-joint peak torques (Nm).
 
         Returns:
             GravityCompensator instance.
@@ -67,7 +113,47 @@ class GravityCompensator:
         if urdf_path is None:
             urdf_path = get_default_urdf_path()
         model, data = load_arm6_model(urdf_path)
-        return cls(model, data, gravity_scale, torque_limits)
+        return cls(
+            model,
+            data,
+            gravity_scale=gravity_scale,
+            torque_limits=torque_limits,
+            torque_limit=torque_limit,
+            torque_limit_ratio=torque_limit_ratio,
+            velocity_limits=velocity_limits,
+            peak_torques=peak_torques,
+        )
+
+    def _apply_torque_limits(self, tau: np.ndarray) -> np.ndarray:
+        """
+        Apply torque limits matching ROS2 logic.
+
+        If torque_limit > 0, uses that as the absolute limit.
+        Otherwise, uses torque_limit_ratio * peak_torques per joint.
+
+        Args:
+            tau: Input torque vector (Nm), shape (nv,).
+
+        Returns:
+            Clamped torque vector, shape (nv,).
+        """
+        # Legacy torque_limits takes precedence if set
+        if self.torque_limits is not None:
+            return np.clip(tau, -self.torque_limits, self.torque_limits)
+
+        # Skip if no limiting configured
+        if self.torque_limit <= 0.0 and self.torque_limit_ratio <= 0.0:
+            return tau
+
+        clamped = np.zeros_like(tau)
+        for i in range(len(tau)):
+            peak = self.peak_torques[i] if i < len(self.peak_torques) else 10.0
+            if self.torque_limit > 0.0:
+                limit = self.torque_limit
+            else:
+                limit = self.torque_limit_ratio * peak
+            clamped[i] = np.clip(tau[i], -limit, limit)
+        return clamped
 
     def compute(
         self,
@@ -124,9 +210,8 @@ class GravityCompensator:
             M = pin.crba(self.model, self.data, q)
             tau += M @ ddq
 
-        # Apply torque limits if specified
-        if self.torque_limits is not None:
-            tau = np.clip(tau, -self.torque_limits, self.torque_limits)
+        # Apply torque limits
+        tau = self._apply_torque_limits(tau)
 
         return tau
 
@@ -146,8 +231,8 @@ class GravityCompensator:
         tau = pin.computeGeneralizedGravity(self.model, self.data, q).copy()
         tau *= self.gravity_scale
 
-        if self.torque_limits is not None:
-            tau = np.clip(tau, -self.torque_limits, self.torque_limits)
+        # Apply torque limits
+        tau = self._apply_torque_limits(tau)
 
         return tau
 
@@ -176,8 +261,8 @@ class GravityCompensator:
 
         tau = pin.rnea(self.model, self.data, q, dq, ddq).copy()
 
-        if self.torque_limits is not None:
-            tau = np.clip(tau, -self.torque_limits, self.torque_limits)
+        # Apply torque limits
+        tau = self._apply_torque_limits(tau)
 
         return tau
 

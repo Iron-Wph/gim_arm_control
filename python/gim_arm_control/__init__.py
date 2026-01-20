@@ -45,6 +45,14 @@ from ._gim_arm_control_ext import (
 from .dynamics import GravityCompensator, MomentumObserver
 from .utils import get_default_urdf_path, load_arm6_model
 from .controller import GimArmController, ControllerConfig, ControlMode, ArmReading
+from .constants import (
+    ARM6_PEAK_TORQUES,
+    ARM6_VELOCITY_LIMITS,
+    DEFAULT_COULOMB_FRICTION,
+    DEFAULT_VISCOUS_FRICTION,
+    DEFAULT_COULOMB_DEADBAND,
+    SINGLE_ARM6_JOINTS,
+)
 
 
 def HardwareInterface(config):
@@ -104,4 +112,11 @@ __all__ = [
     # Utils
     "get_default_urdf_path",
     "load_arm6_model",
+    # Constants
+    "ARM6_PEAK_TORQUES",
+    "ARM6_VELOCITY_LIMITS",
+    "DEFAULT_COULOMB_FRICTION",
+    "DEFAULT_VISCOUS_FRICTION",
+    "DEFAULT_COULOMB_DEADBAND",
+    "SINGLE_ARM6_JOINTS",
 ]

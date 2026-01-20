@@ -5,6 +5,11 @@ from typing import Optional
 import numpy as np
 import pinocchio as pin
 
+from ..constants import (
+    DEFAULT_COULOMB_FRICTION,
+    DEFAULT_VISCOUS_FRICTION,
+    DEFAULT_COULOMB_DEADBAND,
+)
 from ..utils.urdf_loader import get_default_urdf_path, load_arm6_model
 
 
@@ -39,8 +44,14 @@ class MomentumObserver:
         model: pin.Model,
         data: pin.Data,
         gain: float = 10.0,
-        coulomb_friction: Optional[np.ndarray] = None,
-        viscous_friction: Optional[np.ndarray] = None,
+        gains: Optional[np.ndarray] = None,
+        coulomb_friction: float = DEFAULT_COULOMB_FRICTION,
+        coulomb_frictions: Optional[np.ndarray] = None,
+        viscous_friction: float = DEFAULT_VISCOUS_FRICTION,
+        viscous_frictions: Optional[np.ndarray] = None,
+        coulomb_deadband: float = DEFAULT_COULOMB_DEADBAND,
+        observe_mask: Optional[np.ndarray] = None,
+        joint_multipliers: Optional[np.ndarray] = None,
     ):
         """
         Initialize the momentum observer.
@@ -48,39 +59,90 @@ class MomentumObserver:
         Args:
             model: Pinocchio model.
             data: Pinocchio data.
-            gain: Observer gain (higher = faster convergence, but more noise).
-            coulomb_friction: Coulomb friction coefficients per joint.
-            viscous_friction: Viscous friction coefficients per joint.
+            gain: Observer gain scalar (higher = faster convergence, but more noise).
+            gains: Per-joint observer gains. If provided, overrides `gain`.
+            coulomb_friction: Coulomb friction coefficient scalar.
+            coulomb_frictions: Per-joint Coulomb friction coefficients.
+            viscous_friction: Viscous friction coefficient scalar.
+            viscous_frictions: Per-joint viscous friction coefficients.
+            coulomb_deadband: Velocity deadband below which Coulomb friction is zero.
+            observe_mask: Boolean array indicating which joints to observe.
+                          Unobserved joints have p_hat reset to actual momentum.
+            joint_multipliers: Scale factor applied to output external torque per joint.
         """
         self.model = model
         self.data = data
         self.gain = gain
         self.nv = model.nv
 
-        # Friction parameters
-        self.coulomb_friction = coulomb_friction
-        self.viscous_friction = viscous_friction
+        # Build per-joint gain vector
+        self.gain_vector = self._build_vector(gain, gains)
+
+        # Build per-joint friction vectors
+        self.coulomb_vector = self._build_vector(coulomb_friction, coulomb_frictions)
+        self.viscous_vector = self._build_vector(viscous_friction, viscous_frictions)
+
+        # Coulomb deadband
+        self.coulomb_deadband = coulomb_deadband
+
+        # Observe mask: bool array, True = observe this joint
+        if observe_mask is not None:
+            self.observe_mask = np.asarray(observe_mask, dtype=bool)
+            if len(self.observe_mask) != self.nv:
+                raise ValueError(f"observe_mask length {len(self.observe_mask)} != nv {self.nv}")
+        else:
+            self.observe_mask = None
+
+        # Joint multipliers for output scaling
+        if joint_multipliers is not None:
+            self.joint_multipliers = np.asarray(joint_multipliers, dtype=np.float64)
+            if len(self.joint_multipliers) != self.nv:
+                raise ValueError(f"joint_multipliers length {len(self.joint_multipliers)} != nv {self.nv}")
+        else:
+            self.joint_multipliers = None
 
         # Observer state: estimated momentum
         self.p_hat = np.zeros(self.nv)
         self._initialized = False
+
+    def _build_vector(
+        self,
+        scalar: float,
+        array: Optional[np.ndarray],
+    ) -> np.ndarray:
+        """Build per-joint vector from scalar or array."""
+        if array is not None and len(array) == self.nv:
+            return np.asarray(array, dtype=np.float64)
+        return np.full(self.nv, scalar, dtype=np.float64)
 
     @classmethod
     def from_urdf(
         cls,
         urdf_path: Optional[str] = None,
         gain: float = 10.0,
-        coulomb_friction: Optional[np.ndarray] = None,
-        viscous_friction: Optional[np.ndarray] = None,
+        gains: Optional[np.ndarray] = None,
+        coulomb_friction: float = DEFAULT_COULOMB_FRICTION,
+        coulomb_frictions: Optional[np.ndarray] = None,
+        viscous_friction: float = DEFAULT_VISCOUS_FRICTION,
+        viscous_frictions: Optional[np.ndarray] = None,
+        coulomb_deadband: float = DEFAULT_COULOMB_DEADBAND,
+        observe_mask: Optional[np.ndarray] = None,
+        joint_multipliers: Optional[np.ndarray] = None,
     ) -> "MomentumObserver":
         """
         Create a MomentumObserver from a URDF file.
 
         Args:
             urdf_path: Path to URDF file. If None, uses default ARM6 URDF.
-            gain: Observer gain.
-            coulomb_friction: Coulomb friction coefficients per joint.
-            viscous_friction: Viscous friction coefficients per joint.
+            gain: Observer gain scalar.
+            gains: Per-joint observer gains.
+            coulomb_friction: Coulomb friction coefficient scalar.
+            coulomb_frictions: Per-joint Coulomb friction coefficients.
+            viscous_friction: Viscous friction coefficient scalar.
+            viscous_frictions: Per-joint viscous friction coefficients.
+            coulomb_deadband: Velocity deadband for Coulomb friction.
+            observe_mask: Boolean array indicating which joints to observe.
+            joint_multipliers: Scale factor for output external torque per joint.
 
         Returns:
             MomentumObserver instance.
@@ -88,7 +150,19 @@ class MomentumObserver:
         if urdf_path is None:
             urdf_path = get_default_urdf_path()
         model, data = load_arm6_model(urdf_path)
-        return cls(model, data, gain, coulomb_friction, viscous_friction)
+        return cls(
+            model,
+            data,
+            gain=gain,
+            gains=gains,
+            coulomb_friction=coulomb_friction,
+            coulomb_frictions=coulomb_frictions,
+            viscous_friction=viscous_friction,
+            viscous_frictions=viscous_frictions,
+            coulomb_deadband=coulomb_deadband,
+            observe_mask=observe_mask,
+            joint_multipliers=joint_multipliers,
+        )
 
     def reset(
         self,
@@ -110,8 +184,9 @@ class MomentumObserver:
         q = np.asarray(q, dtype=np.float64)
         dq = np.asarray(dq, dtype=np.float64)
 
-        # Initialize p_hat to actual momentum
+        # Initialize p_hat to actual momentum with symmetrized mass matrix
         M = pin.crba(self.model, self.data, q)
+        M = M + M.T - np.diag(M.diagonal())  # Symmetrize
         self.p_hat = M @ dq
         self._initialized = True
 
@@ -144,8 +219,9 @@ class MomentumObserver:
         dq = np.asarray(dq, dtype=np.float64)
         tau_measured = np.asarray(tau_measured, dtype=np.float64)
 
-        # Compute mass matrix
+        # Compute mass matrix with symmetrization (match ROS2)
         M = pin.crba(self.model, self.data, q)
+        M = M + M.T - np.diag(M.diagonal())
 
         # Actual momentum
         p_actual = M @ dq
@@ -155,15 +231,20 @@ class MomentumObserver:
         zero_dq = np.zeros(self.nv)
         nle = pin.rnea(self.model, self.data, q, dq, zero_dq)
 
-        # Residual (proportional feedback)
-        residual = self.gain * (self.p_hat - p_actual)
+        # Residual with per-joint gains (match ROS2)
+        residual = self.gain_vector * (self.p_hat - p_actual)
 
-        # Friction compensation
-        tau_friction = np.zeros(self.nv)
-        if self.coulomb_friction is not None:
-            tau_friction += self.coulomb_friction * np.sign(dq)
-        if self.viscous_friction is not None:
-            tau_friction += self.viscous_friction * dq
+        # Friction compensation with coulomb deadband (match ROS2)
+        if self.coulomb_deadband > 0.0:
+            sign_dq = np.where(
+                np.abs(dq) >= self.coulomb_deadband,
+                np.sign(dq),
+                0.0,
+            )
+        else:
+            sign_dq = np.sign(dq)
+
+        tau_friction = self.coulomb_vector * sign_dq + self.viscous_vector * dq
 
         # Momentum dynamics:
         # dp_hat/dt = tau_measured - nle - residual - tau_friction
@@ -172,9 +253,17 @@ class MomentumObserver:
         # Integrate momentum estimate
         self.p_hat = self.p_hat + dp_hat_dt * dt
 
+        # Apply observe mask: reset unobserved joints to actual momentum (match ROS2)
+        if self.observe_mask is not None:
+            self.p_hat[~self.observe_mask] = p_actual[~self.observe_mask]
+
         # External torque estimate is the residual
         # (positive residual = external torque in same direction)
-        tau_ext = residual
+        tau_ext = residual.copy()
+
+        # Apply joint multipliers to output (match ROS2)
+        if self.joint_multipliers is not None:
+            tau_ext *= self.joint_multipliers
 
         return tau_ext
 
@@ -201,6 +290,7 @@ class MomentumObserver:
         q = np.asarray(q, dtype=np.float64)
         dq = np.asarray(dq, dtype=np.float64)
         M = pin.crba(self.model, self.data, q)
+        M = M + M.T - np.diag(M.diagonal())  # Symmetrize
         return M @ dq
 
     def compute_momentum_error(self, q: np.ndarray, dq: np.ndarray) -> np.ndarray:
@@ -256,27 +346,48 @@ class CollisionDetector:
         cls,
         urdf_path: Optional[str] = None,
         gain: float = 10.0,
+        gains: Optional[np.ndarray] = None,
         threshold: float = 2.0,
         per_joint_threshold: Optional[np.ndarray] = None,
-        coulomb_friction: Optional[np.ndarray] = None,
-        viscous_friction: Optional[np.ndarray] = None,
+        coulomb_friction: float = DEFAULT_COULOMB_FRICTION,
+        coulomb_frictions: Optional[np.ndarray] = None,
+        viscous_friction: float = DEFAULT_VISCOUS_FRICTION,
+        viscous_frictions: Optional[np.ndarray] = None,
+        coulomb_deadband: float = DEFAULT_COULOMB_DEADBAND,
+        observe_mask: Optional[np.ndarray] = None,
+        joint_multipliers: Optional[np.ndarray] = None,
     ) -> "CollisionDetector":
         """
         Create a CollisionDetector from a URDF file.
 
         Args:
             urdf_path: Path to URDF file.
-            gain: Observer gain.
+            gain: Observer gain scalar.
+            gains: Per-joint observer gains.
             threshold: Global torque threshold for collision detection.
             per_joint_threshold: Optional per-joint thresholds.
-            coulomb_friction: Coulomb friction coefficients.
-            viscous_friction: Viscous friction coefficients.
+            coulomb_friction: Coulomb friction coefficient scalar.
+            coulomb_frictions: Per-joint Coulomb friction coefficients.
+            viscous_friction: Viscous friction coefficient scalar.
+            viscous_frictions: Per-joint viscous friction coefficients.
+            coulomb_deadband: Velocity deadband for Coulomb friction.
+            observe_mask: Boolean array indicating which joints to observe.
+            joint_multipliers: Scale factor for output external torque per joint.
 
         Returns:
             CollisionDetector instance.
         """
         observer = MomentumObserver.from_urdf(
-            urdf_path, gain, coulomb_friction, viscous_friction
+            urdf_path,
+            gain=gain,
+            gains=gains,
+            coulomb_friction=coulomb_friction,
+            coulomb_frictions=coulomb_frictions,
+            viscous_friction=viscous_friction,
+            viscous_frictions=viscous_frictions,
+            coulomb_deadband=coulomb_deadband,
+            observe_mask=observe_mask,
+            joint_multipliers=joint_multipliers,
         )
         return cls(observer, threshold, per_joint_threshold)
 
