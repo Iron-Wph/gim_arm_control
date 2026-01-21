@@ -52,14 +52,13 @@ from typing import Optional
 import numpy as np
 import pinocchio as pin
 import placo
-from pynput import keyboard
-
 from gim_arm_control import (
-    GimArmController,
     ControllerConfig,
     ControlMode,
+    GimArmController,
     init_logging,
 )
+from pynput import keyboard
 
 # Frame names (must match URDF)
 EEF_FRAME = "arm6_tool0"
@@ -486,8 +485,6 @@ def main():
         default="position",
         help="Initial control mode (default: position)"
     )
-    parser.add_argument("--no-return-to-zero", action="store_true",
-                        help="Don't return to zero position on startup")
     parser.add_argument("--urdf", type=str, default=None,
                         help="Path to URDF directory (auto-detected if not specified)")
     args = parser.parse_args()
@@ -512,7 +509,7 @@ def main():
     config = ControllerConfig(
         can_interface=args.can,
         enable_gripper=not args.no_gripper,
-        feedforward_mode="full",  # Enable g + M*ddq + C*dq for GRAVITY_COMP/MOMENTUM modes
+        # feedforward_mode="full",  # Enable g + M*ddq + C*dq for GRAVITY_COMP/MOMENTUM modes
     )
 
     # Create controller
@@ -520,7 +517,7 @@ def main():
 
     # Start controller
     print("Starting controller...")
-    if not controller.start(return_to_zero=not args.no_return_to_zero):
+    if not controller.start(return_to_zero=True):
         print("Failed to start controller")
         return 1
 

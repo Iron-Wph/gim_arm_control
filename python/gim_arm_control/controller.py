@@ -204,12 +204,15 @@ class GimArmController:
             return (True, True, True)
         return ("gravity" in tokens, "inertia" in tokens, "coriolis" in tokens)
 
-    def start(self, return_to_zero: bool = True) -> bool:
+    def start(self, return_to_zero: bool = True, start_thread: bool = True) -> bool:
         """
         Initialize hardware and start the control loop.
 
         Args:
             return_to_zero: If True, move to zero position during enable.
+            start_thread: If True (default), start the background control thread.
+                If False, initialize hardware but don't start the thread, allowing
+                the user to call step() from their own loop.
 
         Returns:
             True if started successfully, False otherwise.
@@ -231,8 +234,8 @@ class GimArmController:
                 self._hw = None
                 return False
 
-            # Enable motors
-            if not self._hw.enable(return_to_zero):
+            # Enable motors (always skip C++ return_to_zero; we handle it in Python)
+            if not self._hw.enable(False):
                 self._hw = None
                 return False
 
@@ -270,6 +273,10 @@ class GimArmController:
                 self._gravity_comp = None
                 self._momentum_observer = None
 
+            # Perform smooth return to zero if requested
+            if return_to_zero:
+                self._return_to_zero(duration=3.0)
+
             # Read initial state and set hold position
             self._hw.read()
             state = self._hw.get_state()
@@ -280,10 +287,11 @@ class GimArmController:
                 dq = np.array([state.joints[i].velocity for i in range(self._dof)])
                 self._momentum_observer.reset(self._hold_position, dq)
 
-            # Start control thread
+            # Start control thread (if requested)
             self._running = True
-            self._thread = threading.Thread(target=self._control_loop, daemon=True)
-            self._thread.start()
+            if start_thread:
+                self._thread = threading.Thread(target=self._control_loop, daemon=True)
+                self._thread.start()
 
             return True
 
@@ -308,6 +316,45 @@ class GimArmController:
     def is_running(self) -> bool:
         """Check if the controller is running."""
         return self._running
+
+    @property
+    def is_threaded(self) -> bool:
+        """Return True if using internal background thread."""
+        return self._thread is not None
+
+    def step(self, dt: Optional[float] = None) -> ArmReading:
+        """
+        Execute a single control iteration (for external thread control).
+
+        This method is intended for users who want to run the control loop
+        from their own thread or main loop instead of using the internal
+        background thread.
+
+        Args:
+            dt: Time step in seconds. If None, uses 1/control_rate_hz.
+
+        Returns:
+            ArmReading snapshot after this step.
+
+        Raises:
+            RuntimeError: If controller not started or if using internal thread.
+        """
+        if not self._running:
+            raise RuntimeError("Controller not started. Call start() first.")
+
+        if self._thread is not None:
+            raise RuntimeError(
+                "Cannot call step() when using internal thread. "
+                "Use start(start_thread=False) to enable external thread control."
+            )
+
+        if dt is None:
+            dt = 1.0 / self._config.control_rate_hz
+
+        self._control_step(dt)
+
+        with self._reading_lock:
+            return self._reading
 
     def set_mode(self, mode: ControlMode) -> None:
         """
@@ -539,6 +586,104 @@ class GimArmController:
     def has_gripper(self) -> bool:
         """Check if the gripper is enabled."""
         return self._config.enable_gripper
+
+    @staticmethod
+    def _smoothstep(t: float) -> float:
+        """Quintic polynomial for smooth interpolation (0->1 over t in [0,1])."""
+        t = max(0.0, min(1.0, t))
+        return 10 * t**3 - 15 * t**4 + 6 * t**5
+
+    def _return_to_zero(self, duration: float = 3.0) -> bool:
+        """
+        Smoothly move arm to zero position using quintic interpolation.
+
+        This method blocks until the motion is complete.
+
+        Args:
+            duration: Time in seconds for the motion (default 3.0).
+
+        Returns:
+            True if successful, False if hardware not initialized.
+        """
+        if self._hw is None:
+            return False
+
+        # Read current position
+        self._hw.read()
+        state = self._hw.get_state()
+        start_pos = np.array([state.joints[i].position for i in range(self._dof)])
+        target_pos = np.zeros(self._dof)
+
+        dt = 1.0 / self._config.control_rate_hz
+        total_steps = max(1, int(duration / dt))
+
+        for step in range(total_steps + 1):
+            t = step / total_steps
+            blend = self._smoothstep(t)
+
+            # Interpolate position
+            pos = start_pos + (target_pos - start_pos) * blend
+
+            # Create command with position control + gravity feedforward
+            cmd = gim.ArmCommand.create(self._dof, self._config.enable_gripper)
+
+            # Compute gravity compensation at current interpolated position
+            tau_g = np.zeros(self._dof)
+            if self._gravity_comp is not None:
+                tau_g = self._gravity_comp.compute_gravity_only(pos)
+
+            for i in range(self._dof):
+                cmd.joints[i].position = pos[i]
+                cmd.joints[i].velocity = 0.0
+                cmd.joints[i].effort = tau_g[i]
+                cmd.joints[i].kp = self._config.default_kp[i]
+                cmd.joints[i].kd = self._config.default_kd[i]
+
+            # Send command
+            self._hw.set_command(cmd)
+            self._hw.write()
+
+            # Read for next iteration (keeps hardware communication active)
+            self._hw.read()
+
+            # Sleep to maintain rate
+            time.sleep(dt)
+
+        return True
+
+    def return_to_zero(self, duration: float = 3.0) -> bool:
+        """
+        Smoothly move arm to zero position.
+
+        This method blocks until the motion is complete.
+
+        Note: When using background thread mode (start_thread=True), this method
+        is not supported during operation. Use start(return_to_zero=True) instead,
+        or call stop() then start(return_to_zero=True) to reset during operation.
+        For non-threaded mode (start_thread=False), this can be called at any time.
+
+        Args:
+            duration: Time in seconds for the motion (default 3.0).
+
+        Returns:
+            True if successful, False if not running or if in threaded mode.
+
+        Raises:
+            RuntimeError: If called while background thread is active.
+        """
+        if not self._running:
+            return False
+
+        # Cannot safely call during background thread operation
+        if self._thread is not None:
+            raise RuntimeError(
+                "return_to_zero() cannot be called while background thread is active. "
+                "Use start(return_to_zero=True) at startup, or call stop() then "
+                "start(return_to_zero=True) to reset during operation."
+            )
+
+        # Non-threaded mode: do the motion directly
+        return self._return_to_zero(duration)
 
     def _control_loop(self) -> None:
         """Background control loop running at control_rate_hz."""
