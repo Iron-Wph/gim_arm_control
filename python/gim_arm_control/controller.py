@@ -275,7 +275,7 @@ class GimArmController:
 
             # Perform smooth return to zero if requested
             if return_to_zero:
-                self._return_to_zero(duration=3.0)
+                self.return_to_zero(duration=2.0)
 
             # Read initial state and set hold position
             self._hw.read()
@@ -587,26 +587,36 @@ class GimArmController:
         """Check if the gripper is enabled."""
         return self._config.enable_gripper
 
-    @staticmethod
-    def _smoothstep(t: float) -> float:
-        """Quintic polynomial for smooth interpolation (0->1 over t in [0,1])."""
-        t = max(0.0, min(1.0, t))
-        return 10 * t**3 - 15 * t**4 + 6 * t**5
-
-    def _return_to_zero(self, duration: float = 3.0) -> bool:
+    def return_to_zero(self, duration: float = 2.0) -> bool:
         """
         Smoothly move arm to zero position using quintic interpolation.
 
         This method blocks until the motion is complete.
 
+        Note: When using background thread mode (start_thread=True), this method
+        is not supported during operation. Use start(return_to_zero=True) instead,
+        or call stop() then start(return_to_zero=True) to reset during operation.
+        For non-threaded mode (start_thread=False), this can be called at any time.
+
         Args:
-            duration: Time in seconds for the motion (default 3.0).
+            duration: Time in seconds for the motion (default 2.0).
 
         Returns:
             True if successful, False if hardware not initialized.
+
+        Raises:
+            RuntimeError: If called while background thread is active.
         """
         if self._hw is None:
             return False
+
+        # Cannot safely call during background thread operation
+        if self._thread is not None:
+            raise RuntimeError(
+                "return_to_zero() cannot be called while background thread is active. "
+                "Use start(return_to_zero=True) at startup, or call stop() then "
+                "start(return_to_zero=True) to reset during operation."
+            )
 
         # Read current position
         self._hw.read()
@@ -617,9 +627,14 @@ class GimArmController:
         dt = 1.0 / self._config.control_rate_hz
         total_steps = max(1, int(duration / dt))
 
+        def smoothstep(t: float) -> float:
+            """Quintic polynomial for smooth interpolation."""
+            t = max(0.0, min(1.0, t))
+            return 10 * t**3 - 15 * t**4 + 6 * t**5
+
         for step in range(total_steps + 1):
             t = step / total_steps
-            blend = self._smoothstep(t)
+            blend = smoothstep(t)
 
             # Interpolate position
             pos = start_pos + (target_pos - start_pos) * blend
@@ -650,40 +665,6 @@ class GimArmController:
             time.sleep(dt)
 
         return True
-
-    def return_to_zero(self, duration: float = 3.0) -> bool:
-        """
-        Smoothly move arm to zero position.
-
-        This method blocks until the motion is complete.
-
-        Note: When using background thread mode (start_thread=True), this method
-        is not supported during operation. Use start(return_to_zero=True) instead,
-        or call stop() then start(return_to_zero=True) to reset during operation.
-        For non-threaded mode (start_thread=False), this can be called at any time.
-
-        Args:
-            duration: Time in seconds for the motion (default 3.0).
-
-        Returns:
-            True if successful, False if not running or if in threaded mode.
-
-        Raises:
-            RuntimeError: If called while background thread is active.
-        """
-        if not self._running:
-            return False
-
-        # Cannot safely call during background thread operation
-        if self._thread is not None:
-            raise RuntimeError(
-                "return_to_zero() cannot be called while background thread is active. "
-                "Use start(return_to_zero=True) at startup, or call stop() then "
-                "start(return_to_zero=True) to reset during operation."
-            )
-
-        # Non-threaded mode: do the motion directly
-        return self._return_to_zero(duration)
 
     def _control_loop(self) -> None:
         """Background control loop running at control_rate_hz."""
