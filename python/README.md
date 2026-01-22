@@ -163,8 +163,8 @@ finally:
 | `coriolis_scale` | 1.0 | Coriolis feedforward scaling |
 | `observer_gain` | 10.0 | Momentum observer gain |
 | `gravity_comp_damping` | 0.5 | Damping in compliant mode |
-| `trajectory_kp` | [60, 180, 100, 40.75, 6, 5.25] | Position gains for trajectory tracking |
-| `trajectory_kd` | [1.98, 5.26, 3.68, 1.9, 0.498, 0.396] | Velocity gains for trajectory tracking |
+| `default_kp` | [60, 180, 100, 40.75, 6, 5.25] | Position gains (matches ROS2 hardware) |
+| `default_kd` | [1.98, 5.26, 3.68, 1.9, 0.498, 0.396] | Velocity gains (matches ROS2 hardware) |
 
 ### GimArmController Methods
 

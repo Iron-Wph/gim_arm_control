@@ -116,7 +116,7 @@ controller.stop()
 ### ControllerConfig Key Parameters
 
 - `feedforward_mode`: "gravity", "gravity,inertia", "gravity,coriolis", or "full"
-- `trajectory_kp/kd`: Gains for trajectory tracking when using `set_feedforward_target()`
+- `default_kp/kd`: PD gains for all modes (matches ROS2 hardware interface)
 - `observer_gain`: Momentum observer gain for external torque estimation
 - `gravity_scale`, `inertia_scale`, `coriolis_scale`: Feedforward scaling
 

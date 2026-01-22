@@ -61,9 +61,9 @@ class ControllerConfig:
     coriolis_scale: float = 1.0          # gravity_coriolis_scale
     external_torque_scale: float = 1.0   # momentum_observer_external_scale
 
-    # Default gains for IDLE and POSITION modes
-    default_kp: np.ndarray = field(default_factory=lambda: np.array([30.0, 30.0, 30.0, 15.0, 15.0, 15.0]))
-    default_kd: np.ndarray = field(default_factory=lambda: np.array([1.0, 1.0, 1.0, 0.5, 0.5, 0.5]))
+    # Default gains for all modes (matching ROS2 hardware interface)
+    default_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 180.0, 100.0, 40.75, 6.0, 5.25]))
+    default_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 5.26, 3.68, 1.9, 0.498, 0.396]))
 
     # Friction model parameters (matching ROS2)
     coulomb_friction: float = DEFAULT_COULOMB_FRICTION
@@ -86,11 +86,6 @@ class ControllerConfig:
 
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
-
-    # Trajectory tracking gains for GRAVITY_COMP/MOMENTUM modes when using set_feedforward_target()
-    # These match the ROS2 hardware defaults for consistent stiffness
-    trajectory_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 180.0, 100.0, 40.75, 6.0, 5.25]))
-    trajectory_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 5.26, 3.68, 1.9, 0.498, 0.396]))
 
     # Debug options
     enable_motor_debug_log: bool = False
@@ -776,7 +771,7 @@ class GimArmController:
           - "full": all terms
 
         If a feedforward target has been set via set_feedforward_target(), uses that
-        for dynamics computation AND enables position tracking with trajectory_kp/kd.
+        for dynamics computation AND enables position tracking with default_kp/kd.
         Otherwise uses actual state with pure feedforward (compliant mode).
         """
         # Check if we have a desired trajectory (from keyboard control)
@@ -825,8 +820,8 @@ class GimArmController:
                 cmd.joints[i].position = q_dyn[i]
                 cmd.joints[i].velocity = dq_dyn[i]
                 cmd.joints[i].effort = tau_ff[i]
-                cmd.joints[i].kp = self._config.trajectory_kp[i]
-                cmd.joints[i].kd = self._config.trajectory_kd[i]
+                cmd.joints[i].kp = self._config.default_kp[i]
+                cmd.joints[i].kd = self._config.default_kd[i]
             else:
                 # Compliant mode: pure feedforward, no position tracking
                 cmd.joints[i].position = q[i]
