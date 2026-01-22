@@ -5,7 +5,7 @@ from typing import Optional
 import numpy as np
 import pinocchio as pin
 
-from ..constants import ARM6_PEAK_TORQUES, ARM6_VELOCITY_LIMITS
+from ..constants import ARM6_PEAK_TORQUES
 from ..utils.urdf_loader import get_default_urdf_path, load_arm6_model
 
 
@@ -33,7 +33,6 @@ class GravityCompensator:
         torque_limits: Optional[np.ndarray] = None,
         torque_limit: float = 0.0,
         torque_limit_ratio: float = 0.8,
-        velocity_limits: Optional[np.ndarray] = None,
         peak_torques: Optional[np.ndarray] = None,
     ):
         """
@@ -46,7 +45,6 @@ class GravityCompensator:
             torque_limits: Optional torque limits for clamping output (legacy).
             torque_limit: Absolute torque limit in Nm (0.0 = use ratio instead).
             torque_limit_ratio: Ratio of peak torque to use as limit (default 0.8).
-            velocity_limits: Optional per-joint velocity limits (rad/s).
             peak_torques: Per-joint peak torques (Nm). Defaults to ARM6_PEAK_TORQUES.
         """
         self.model = model
@@ -71,19 +69,6 @@ class GravityCompensator:
                     np.full(self.nv - len(self.peak_torques), pad_val)
                 ])
 
-        # Velocity limits
-        if velocity_limits is not None:
-            self.velocity_limits = np.asarray(velocity_limits, dtype=np.float64)
-        else:
-            # Use default ARM6 velocity limits, truncate/pad if needed
-            self.velocity_limits = ARM6_VELOCITY_LIMITS[:self.nv].copy()
-            if len(self.velocity_limits) < self.nv:
-                pad_val = self.velocity_limits[-1] if len(self.velocity_limits) > 0 else 1.0
-                self.velocity_limits = np.concatenate([
-                    self.velocity_limits,
-                    np.full(self.nv - len(self.velocity_limits), pad_val)
-                ])
-
     @classmethod
     def from_urdf(
         cls,
@@ -92,7 +77,6 @@ class GravityCompensator:
         torque_limits: Optional[np.ndarray] = None,
         torque_limit: float = 0.0,
         torque_limit_ratio: float = 0.8,
-        velocity_limits: Optional[np.ndarray] = None,
         peak_torques: Optional[np.ndarray] = None,
     ) -> "GravityCompensator":
         """
@@ -104,7 +88,6 @@ class GravityCompensator:
             torque_limits: Optional torque limits for clamping output (legacy).
             torque_limit: Absolute torque limit in Nm (0.0 = use ratio instead).
             torque_limit_ratio: Ratio of peak torque to use as limit (default 0.8).
-            velocity_limits: Optional per-joint velocity limits (rad/s).
             peak_torques: Per-joint peak torques (Nm).
 
         Returns:
@@ -120,7 +103,6 @@ class GravityCompensator:
             torque_limits=torque_limits,
             torque_limit=torque_limit,
             torque_limit_ratio=torque_limit_ratio,
-            velocity_limits=velocity_limits,
             peak_torques=peak_torques,
         )
 

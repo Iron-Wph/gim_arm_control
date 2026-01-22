@@ -7,9 +7,6 @@ import numpy as np
 # Joints 4-6: DM4310 motors (7 Nm peak torque)
 ARM6_PEAK_TORQUES = np.array([27.0, 27.0, 27.0, 7.0, 7.0, 7.0])
 
-# Velocity limits for ARM6 joints (rad/s)
-ARM6_VELOCITY_LIMITS = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
-
 # Default friction parameters
 DEFAULT_COULOMB_FRICTION = 0.05
 DEFAULT_VISCOUS_FRICTION = 0.01

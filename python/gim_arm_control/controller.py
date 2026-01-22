@@ -27,7 +27,6 @@ import gim_arm_control as gim
 
 from .constants import (
     ARM6_PEAK_TORQUES,
-    ARM6_VELOCITY_LIMITS,
     DEFAULT_COULOMB_DEADBAND,
     DEFAULT_COULOMB_FRICTION,
     DEFAULT_VISCOUS_FRICTION,
@@ -74,7 +73,6 @@ class ControllerConfig:
     observer_gains: Optional[np.ndarray] = None          # Per-joint observer gains
     coulomb_frictions: Optional[np.ndarray] = None       # Per-joint Coulomb friction
     viscous_frictions: Optional[np.ndarray] = None       # Per-joint viscous friction
-    velocity_limits: Optional[np.ndarray] = None         # Per-joint velocity limits
     observe_mask: Optional[np.ndarray] = None            # Bool array: which joints to observe
     joint_multipliers: Optional[np.ndarray] = None       # Output scale per joint
 
@@ -248,7 +246,6 @@ class GimArmController:
                     gravity_scale=self._config.gravity_scale,
                     torque_limit=self._config.gravity_torque_limit,
                     torque_limit_ratio=self._config.gravity_torque_limit_ratio,
-                    velocity_limits=self._config.velocity_limits,
                     peak_torques=peak_torques,
                 )
                 self._momentum_observer = MomentumObserver.from_urdf(
