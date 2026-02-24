@@ -50,7 +50,7 @@ class ControllerConfig:
     enable_gripper: bool = True
     control_rate_hz: float = 500.0
     torque_limit_ratio: float = 0.8
-    gravity_scale: float = 1.0
+    gravity_scale: float = 0.97
     observer_gain: float = 10.0
     gravity_comp_damping: float = 0.5
     urdf_path: Optional[str] = None
@@ -61,8 +61,8 @@ class ControllerConfig:
     external_torque_scale: float = 1.0   # momentum_observer_external_scale
 
     # Default gains for all modes (matching ROS2 hardware interface)
-    default_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 180.0, 100.0, 40.75, 6.0, 5.25]))
-    default_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 5.26, 3.68, 1.9, 0.498, 0.396]))
+    default_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 250.0, 200.0, 40.75, 6.0, 5.25]))
+    default_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 25.0, 20.0, 2.5, 0.75, 0.5]))
 
     # Friction model parameters (matching ROS2)
     coulomb_friction: float = DEFAULT_COULOMB_FRICTION
@@ -84,6 +84,7 @@ class ControllerConfig:
 
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
+
 
     # Debug options
     enable_motor_debug_log: bool = False
@@ -178,6 +179,8 @@ class GimArmController:
 
         # External torque estimate from observer
         self._external_torque: Optional[np.ndarray] = None
+
+        self._cached_tau_ext: Optional[np.ndarray] = None
 
         # Desired trajectory for feedforward computation (from keyboard control)
         self._desired_q: Optional[np.ndarray] = None
@@ -367,9 +370,14 @@ class GimArmController:
                 if self._reading is not None:
                     self._hold_position = self._reading.position.copy()
 
-            # Reset observer when entering MOMENTUM_OBSERVER mode
-            if mode == ControlMode.MOMENTUM_OBSERVER and self._momentum_observer is not None:
+            # Reset observer and capture hold position when entering MOMENTUM_OBSERVER
+            if mode == ControlMode.MOMENTUM_OBSERVER:
                 if self._reading is not None:
+                    self._hold_position = self._reading.position.copy()
+                self._observer_step_counter = 0
+                self._cached_tau_ext = None
+                self._prev_tau_ext = None
+                if self._momentum_observer is not None and self._reading is not None:
                     self._momentum_observer.reset(
                         self._reading.position.copy(),
                         self._reading.velocity.copy()
@@ -693,10 +701,13 @@ class GimArmController:
         with self._lock:
             mode = self._mode
 
-        # Update momentum observer if in appropriate mode
+        # Update momentum observer every step
         tau_ext = None
         if mode == ControlMode.MOMENTUM_OBSERVER and self._momentum_observer is not None:
-            tau_ext = self._momentum_observer.update(q, dq, tau_measured, dt)
+            self._cached_tau_ext = self._momentum_observer.update(
+                q, dq, tau_measured, dt
+            )
+            tau_ext = self._cached_tau_ext
 
         # Compute command based on mode
         cmd = gim.ArmCommand.create(self._dof, self._config.enable_gripper)
@@ -786,25 +797,21 @@ class GimArmController:
         tau_ff = np.zeros(self._dof)
 
         if self._gravity_comp is not None:
-            # Gravity term (always included if ff_gravity is set)
+            # Gravity term (already scaled internally by compute_gravity_only)
             if self._ff_gravity:
-                tau_ff += self._config.gravity_scale * self._gravity_comp.compute_gravity_only(q_dyn)
+                tau_ff += self._gravity_comp.compute_gravity_only(q_dyn)
 
-            # Inertia term: inertia_scale * M(q) * ddq
+            # Inertia term: use raw (unscaled) RNEA and gravity for clean isolation
             if self._ff_inertia and np.any(np.abs(ddq_dyn) > 1e-6):
-                # Use full dynamics and subtract gravity to isolate M*ddq
-                tau_full = self._gravity_comp.compute_full_dynamics(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
-                tau_gravity = self._gravity_comp.compute_gravity_only(q_dyn)
-                tau_inertia = tau_full - tau_gravity
-                tau_ff += self._config.inertia_scale * tau_inertia
+                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
+                raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
+                tau_ff += self._config.inertia_scale * (raw_rnea - raw_gravity)
 
-            # Coriolis term: coriolis_scale * C(q, dq) * dq
+            # Coriolis term: same raw isolation pattern
             if self._ff_coriolis and np.any(np.abs(dq_dyn) > 1e-6):
-                # Use full dynamics with zero acceleration and subtract gravity to isolate C*dq
-                tau_full = self._gravity_comp.compute_full_dynamics(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
-                tau_gravity = self._gravity_comp.compute_gravity_only(q_dyn)
-                tau_coriolis = tau_full - tau_gravity
-                tau_ff += self._config.coriolis_scale * tau_coriolis
+                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
+                raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
+                tau_ff += self._config.coriolis_scale * (raw_rnea - raw_gravity)
 
         # When compliant mode (no trajectory): add damping to feedforward
         # When trajectory tracking: damping handled by motor kd feedback
@@ -836,17 +843,60 @@ class GimArmController:
     ) -> None:
         """Compute momentum observer command with external torque compensation.
 
-        Same feedforward as gravity comp, but subtracts estimated external torque:
-          τ_ff = gravity_scale * g(q) + inertia_scale * M(q)*ddq + coriolis_scale * C(q,dq)*dq
-          τ_ff -= external_torque_scale * τ_ext
-        """
-        # First compute the same feedforward as gravity comp
-        self._compute_gravity_comp_command(cmd, q, dq)
+        Matches the ROS2 architecture where the hardware interface always applies
+        DEFAULT_KP/DEFAULT_KD for position holding, and the feedforward controller
+        provides gravity + external torque compensation as effort:
 
-        # Then subtract estimated external torque for compensation
+          τ_motor = kp*(q_hold - q) + kd*(0 - dq) + τ_ff
+          τ_ff = gravity_scale * g(q) [+ inertia/coriolis terms] - external_torque_scale * τ_ext
+        """
+        if self._hold_position is None:
+            self._hold_position = q.copy()
+
+        # Check if we have a desired trajectory (from keyboard control / IK)
+        with self._command_lock:
+            has_trajectory = self._has_feedforward_target
+            if has_trajectory:
+                q_dyn = self._desired_q.copy()
+                dq_dyn = self._desired_dq.copy()
+                ddq_dyn = self._desired_ddq.copy()
+            else:
+                q_dyn = q.copy()
+                dq_dyn = dq.copy()
+                ddq_dyn = np.zeros(self._dof)
+
+        # Compute feedforward torque (same terms as gravity comp)
+        tau_ff = np.zeros(self._dof)
+
+        if self._gravity_comp is not None:
+            if self._ff_gravity:
+                tau_ff += self._gravity_comp.compute_gravity_only(q_dyn)
+
+            if self._ff_inertia and np.any(np.abs(ddq_dyn) > 1e-6):
+                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
+                raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
+                tau_ff += self._config.inertia_scale * (raw_rnea - raw_gravity)
+
+            if self._ff_coriolis and np.any(np.abs(dq_dyn) > 1e-6):
+                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
+                raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
+                tau_ff += self._config.coriolis_scale * (raw_rnea - raw_gravity)
+
+        # Subtract estimated external torque
         if tau_ext is not None:
-            for i in range(self._dof):
-                cmd.joints[i].effort -= self._config.external_torque_scale * tau_ext[i]
+            tau_ff -= self._config.external_torque_scale * tau_ext
+
+        # Always apply default kp/kd for position holding (matching ROS2 hardware interface)
+        for i in range(self._dof):
+            if has_trajectory:
+                cmd.joints[i].position = q_dyn[i]
+                cmd.joints[i].velocity = dq_dyn[i]
+            else:
+                cmd.joints[i].position = self._hold_position[i]
+                cmd.joints[i].velocity = 0.0
+            cmd.joints[i].effort = tau_ff[i]
+            cmd.joints[i].kp = self._config.default_kp[i]
+            cmd.joints[i].kd = self._config.default_kd[i]
 
     def _compute_position_command(
         self,

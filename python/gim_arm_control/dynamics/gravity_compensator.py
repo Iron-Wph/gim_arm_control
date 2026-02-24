@@ -218,6 +218,18 @@ class GravityCompensator:
 
         return tau
 
+    def compute_raw_gravity(self, q: np.ndarray) -> np.ndarray:
+        """Compute raw gravity torques without scaling or limiting."""
+        q = np.asarray(q, dtype=np.float64)
+        return pin.computeGeneralizedGravity(self.model, self.data, q).copy()
+
+    def compute_raw_rnea(self, q: np.ndarray, dq: np.ndarray, ddq: np.ndarray) -> np.ndarray:
+        """Compute raw inverse dynamics (RNEA) without limiting."""
+        q = np.asarray(q, dtype=np.float64)
+        dq = np.asarray(dq, dtype=np.float64)
+        ddq = np.asarray(ddq, dtype=np.float64)
+        return pin.rnea(self.model, self.data, q, dq, ddq).copy()
+
     def compute_full_dynamics(
         self,
         q: np.ndarray,
