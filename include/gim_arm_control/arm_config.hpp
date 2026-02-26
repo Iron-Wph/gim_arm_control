@@ -188,14 +188,14 @@ private:
     void update_limits_for_variant() {
         switch (variant) {
             case Variant::RIGHT:
-                position_min_limits_ = {-1.267, -0.18, -1.5, -0.0, -1.6, -0.75};
-                position_max_limits_ = {1.267, 1.1, 1.6, 2.0, 1.48, 0.75};
+                position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
+                position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
                 break;
             case Variant::SINGLE:
             case Variant::LEFT:
             default:
-                position_min_limits_ = {-1.4, -3.0, -3.5, -1.5, -1.5, -1.88};
-                position_max_limits_ = {1.4, 0.0, 0.0, 1.5, 1.5, 1.90};
+                position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
+                position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
                 break;
         }
     }
