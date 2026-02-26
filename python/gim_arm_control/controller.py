@@ -47,7 +47,9 @@ class ControlMode(Enum):
 class ControllerConfig:
     """Configuration for GimArmController."""
     can_interface: str = "can0"
+    arm_variant: str = "single"
     enable_gripper: bool = True
+    gripper_type: str = "parallel"
     control_rate_hz: float = 500.0
     torque_limit_ratio: float = 0.8
     gravity_scale: float = 0.97
@@ -138,11 +140,21 @@ class GimArmController:
         self._config = config
         self._dof = 6
 
+        # Map variant and gripper type strings to enums
+        variant_map = {"single": gim.Arm6Variant.SINGLE, "left": gim.Arm6Variant.LEFT, "right": gim.Arm6Variant.RIGHT}
+        gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
+        arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.SINGLE)
+        gripper_type_enum = gripper_type_map.get(config.gripper_type.lower(), gim.GripperType.PARALLEL)
+
         # Create hardware configuration
-        self._arm_config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+        self._arm_config = gim.create_arm6_config(arm_variant, gripper_type_enum)
         self._arm_config.can_interface = config.can_interface
         self._arm_config.enable_gripper = config.enable_gripper
         self._arm_config.torque_limit_ratio = config.torque_limit_ratio
+
+        # Store gripper positions from config
+        self._gripper_joint_open = self._arm_config.gripper_joint_open
+        self._gripper_joint_closed = self._arm_config.gripper_joint_closed
 
         # Hardware interface (created but not initialized yet)
         self._hw: Optional[gim._HardwareInterfaceBase] = None
@@ -217,11 +229,20 @@ class GimArmController:
             if self._running:
                 return True
 
-            # Create hardware interface
-            arm_config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+            # Create hardware interface (re-derive enums from config strings)
+            variant_map = {"single": gim.Arm6Variant.SINGLE, "left": gim.Arm6Variant.LEFT, "right": gim.Arm6Variant.RIGHT}
+            gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
+            arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.SINGLE)
+            gripper_type_enum = gripper_type_map.get(self._config.gripper_type.lower(), gim.GripperType.PARALLEL)
+
+            arm_config = gim.create_arm6_config(arm_variant, gripper_type_enum)
             arm_config.can_interface = self._config.can_interface
             arm_config.enable_gripper = self._config.enable_gripper
             arm_config.torque_limit_ratio = self._config.torque_limit_ratio
+
+            # Update stored gripper positions
+            self._gripper_joint_open = arm_config.gripper_joint_open
+            self._gripper_joint_closed = arm_config.gripper_joint_closed
 
             self._hw = gim.HardwareInterface(arm_config)
 
@@ -586,6 +607,16 @@ class GimArmController:
     def has_gripper(self) -> bool:
         """Check if the gripper is enabled."""
         return self._config.enable_gripper
+
+    @property
+    def gripper_open_position(self) -> float:
+        """Get the gripper open position in joint space."""
+        return self._gripper_joint_open
+
+    @property
+    def gripper_closed_position(self) -> float:
+        """Get the gripper closed position in joint space."""
+        return self._gripper_joint_closed
 
     def return_to_zero(self, duration: float = 2.0) -> bool:
         """

@@ -33,10 +33,14 @@ pip install .
 import gim_arm_control as gim
 import numpy as np
 
-# Create configuration
+# Create configuration (default: SINGLE arm, PARALLEL gripper)
 config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
 print(f"DOF: {config.get_dof()}")
 print(f"Position limits: {config.get_position_min_limits()}")
+
+# Create configuration with a different gripper type
+config = gim.create_arm6_config(gim.Arm6Variant.SINGLE, gim.GripperType.SINGLE_SIDE)
+print(f"Gripper open position: {config.gripper_joint_open}")
 
 # Create command
 cmd = gim.ArmCommand.create(6)
@@ -155,7 +159,9 @@ finally:
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `can_interface` | "can0" | CAN interface name |
+| `arm_variant` | "single" | Arm variant: "single", "left", "right" |
 | `enable_gripper` | True | Enable gripper control |
+| `gripper_type` | "parallel" | Gripper type: "parallel", "single_side" |
 | `control_rate_hz` | 500.0 | Control loop frequency |
 | `feedforward_mode` | "gravity" | "gravity", "gravity,inertia", "gravity,coriolis", or "full" |
 | `gravity_scale` | 1.0 | Gravity feedforward scaling |
@@ -238,6 +244,7 @@ finally:
 
 - `MotorErrorCode`: Motor error codes (DISABLED, ENABLED, OVERVOLTAGE, etc.)
 - `Arm6Variant`: Arm variant (SINGLE, LEFT, RIGHT)
+- `GripperType`: Gripper type (PARALLEL, SINGLE_SIDE)
 - `ControlMode`: Control modes (IDLE, GRAVITY_COMP, MOMENTUM_OBSERVER, POSITION, TORQUE)
 
 ### High-Level Classes
@@ -266,7 +273,7 @@ finally:
 ### Factory Functions
 
 - `create_arm_config(type)`: Create configuration by type string
-- `create_arm6_config(variant)`: Create ARM6 configuration
+- `create_arm6_config(variant, gripper_type)`: Create ARM6 configuration with variant and gripper type
 
 ### Utility Functions
 
@@ -282,6 +289,9 @@ Run the examples from the `examples/` directory:
 ```bash
 # Keyboard teleop with IK (recommended - uses GimArmController)
 python examples/keyboard_control.py --can can0
+
+# Keyboard teleop with single-side gripper
+python examples/keyboard_control.py --can can0 --gripper-type single_side
 
 # Gravity compensation with GimArmController
 python examples/controller_demo.py --can can0

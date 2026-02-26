@@ -36,6 +36,21 @@ public:
     void close(double kp = 50.0, double kd = 1.0);
     damiao_motor::Motor* get_motor() const { return motor_.get(); }
 
+    /**
+     * @brief Override gripper position mapping values.
+     * @param open_pos Gripper open position (joint space)
+     * @param closed_pos Gripper closed position (joint space)
+     * @param motor_open Motor position when gripper is open
+     * @param motor_closed Motor position when gripper is closed
+     */
+    void set_position_mapping(double open_pos, double closed_pos,
+                              double motor_open, double motor_closed) {
+        gripper_open_position_ = open_pos;
+        gripper_closed_position_ = closed_pos;
+        motor_open_position_ = motor_open;
+        motor_closed_position_ = motor_closed;
+    }
+
 private:
     std::unique_ptr<damiao_motor::Motor> motor_;
     std::shared_ptr<damiao_motor::DMCANDevice> motor_device_;

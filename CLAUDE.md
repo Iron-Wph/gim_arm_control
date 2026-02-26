@@ -13,6 +13,7 @@ make -j$(nproc)
 # Run the example (requires CAN hardware)
 ./basic_control --can can0 --variant single
 ./basic_control --can can0 --variant left --gripper
+./basic_control --can can0 --gripper --gripper-type single_side
 ```
 
 ## Architecture
@@ -61,6 +62,13 @@ arm.disable();
 
 - `SINGLE`: Default single arm (uses left arm limits)
 - `LEFT`/`RIGHT`: For bimanual setups with different position limits
+
+### Gripper Types
+
+- `PARALLEL`: Parallel jaw gripper (default) — joint open: -0.20, motor open: 4.95
+- `SINGLE_SIDE`: Single-side gripper (different linkage) — joint open: -0.40, motor open: 9.90
+
+Gripper type is selectable independently of arm variant via `Arm6Config::GripperType` enum or `create_arm6_config(variant, gripper_type)`.
 
 ### Motor Configuration
 
@@ -115,6 +123,8 @@ controller.stop()
 
 ### ControllerConfig Key Parameters
 
+- `arm_variant`: "single", "left", "right" (arm variant selection)
+- `gripper_type`: "parallel", "single_side" (gripper type selection)
 - `feedforward_mode`: "gravity", "gravity,inertia", "gravity,coriolis", or "full"
 - `default_kp/kd`: PD gains for all modes (matches ROS2 hardware interface)
 - `observer_gain`: Momentum observer gain for external torque estimation
@@ -164,6 +174,7 @@ arm.disable()
 
 ```bash
 python examples/keyboard_control.py --can can0  # Full keyboard teleop with IK
+python examples/keyboard_control.py --can can0 --gripper-type single_side  # With single-side gripper
 python examples/gravity_compensation.py --can can0  # Compliant mode
 python examples/basic_control.py --can can0  # Position hold
 ```

@@ -43,6 +43,10 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .value("LEFT", Arm6Config::Variant::LEFT, "Left arm in bimanual setup")
         .value("RIGHT", Arm6Config::Variant::RIGHT, "Right arm in bimanual setup");
 
+    nb::enum_<Arm6Config::GripperType>(m, "GripperType", "Gripper type for different mechanical linkages")
+        .value("PARALLEL", Arm6Config::GripperType::PARALLEL, "Parallel jaw gripper (original)")
+        .value("SINGLE_SIDE", Arm6Config::GripperType::SINGLE_SIDE, "Single-side gripper (different linkage)");
+
     // ========== Structs ==========
 
     nb::class_<JointState>(m, "JointState", "State of a single joint")
@@ -149,7 +153,9 @@ NB_MODULE(_gim_arm_control_ext, m) {
     nb::class_<Arm6Config, ArmConfigBase>(m, "Arm6Config", "Configuration for the ARM6 6-DOF robot arm")
         .def(nb::init<>())
         .def(nb::init<Arm6Config::Variant>(), "variant"_a)
+        .def(nb::init<Arm6Config::Variant, Arm6Config::GripperType>(), "variant"_a, "gripper_type"_a)
         .def_rw("variant", &Arm6Config::variant, "Arm variant")
+        .def_rw("gripper_type", &Arm6Config::gripper_type, "Gripper type")
         .def_rw("enable_gripper", &Arm6Config::enable_gripper, "Enable gripper")
         .def_rw("gripper_send_can_id", &Arm6Config::gripper_send_can_id, "Gripper send CAN ID")
         .def_rw("gripper_recv_can_id", &Arm6Config::gripper_recv_can_id, "Gripper receive CAN ID")
@@ -159,6 +165,8 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .def_rw("gripper_motor_open", &Arm6Config::gripper_motor_open, "Gripper motor open position")
         .def("set_variant", &Arm6Config::set_variant, "variant"_a,
              "Set the arm variant and update limits accordingly")
+        .def("set_gripper_type", &Arm6Config::set_gripper_type, "type"_a,
+             "Set the gripper type and update mapping accordingly")
         .def("gripper_joint_to_motor", &Arm6Config::gripper_joint_to_motor, "joint_value"_a,
              "Convert gripper joint value to motor radians")
         .def("gripper_motor_to_joint", &Arm6Config::gripper_motor_to_joint, "motor_radians"_a,
@@ -227,7 +235,8 @@ NB_MODULE(_gim_arm_control_ext, m) {
 
     m.def("create_arm6_config", &create_arm6_config,
           "variant"_a = Arm6Config::Variant::SINGLE,
-          "Create an ARM6 configuration with specific variant");
+          "gripper_type"_a = Arm6Config::GripperType::PARALLEL,
+          "Create an ARM6 configuration with specific variant and gripper type");
 
     m.def("create_hardware_interface", [](std::unique_ptr<ArmConfigBase> config) {
         return std::make_unique<HardwareInterface>(std::move(config));

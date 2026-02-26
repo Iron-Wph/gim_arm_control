@@ -62,7 +62,16 @@ public:
         RIGHT    ///< Right arm in bimanual setup
     };
 
+    /**
+     * @brief Gripper type for different mechanical linkages.
+     */
+    enum class GripperType {
+        PARALLEL,     ///< Parallel jaw gripper (original)
+        SINGLE_SIDE,  ///< Single-side gripper (different linkage)
+    };
+
     Variant variant = Variant::SINGLE;
+    GripperType gripper_type = GripperType::PARALLEL;
 
     // Gripper settings
     bool enable_gripper = false;
@@ -70,17 +79,25 @@ public:
     uint32_t gripper_recv_can_id = 0x17;
 
     // Gripper mapping (joint space <-> motor space)
-    double gripper_joint_closed = 0.0;
-    double gripper_joint_open = -0.20;
-    double gripper_motor_closed = 0.0;
-    double gripper_motor_open = 4.95;
+    // Values are set by update_gripper_for_type()
+    double gripper_joint_closed;
+    double gripper_joint_open;
+    double gripper_motor_closed;
+    double gripper_motor_open;
 
     Arm6Config() {
         update_limits_for_variant();
+        update_gripper_for_type();
     }
 
     explicit Arm6Config(Variant v) : variant(v) {
         update_limits_for_variant();
+        update_gripper_for_type();
+    }
+
+    Arm6Config(Variant v, GripperType gt) : variant(v), gripper_type(gt) {
+        update_limits_for_variant();
+        update_gripper_for_type();
     }
 
     size_t get_dof() const override { return 6; }
@@ -156,6 +173,15 @@ public:
     }
 
     /**
+     * @brief Set the gripper type and update mapping accordingly.
+     * @param type Gripper type
+     */
+    void set_gripper_type(GripperType type) {
+        gripper_type = type;
+        update_gripper_for_type();
+    }
+
+    /**
      * @brief Convert gripper joint value to motor radians.
      * @param joint_value Gripper joint position
      * @return Motor position in radians
@@ -184,6 +210,24 @@ public:
 private:
     std::vector<double> position_min_limits_;
     std::vector<double> position_max_limits_;
+
+    void update_gripper_for_type() {
+        switch (gripper_type) {
+            case GripperType::SINGLE_SIDE:
+                gripper_joint_closed = 0.0;
+                gripper_joint_open = -0.20;
+                gripper_motor_closed = 0.0;
+                gripper_motor_open = 0.1;
+                break;
+            case GripperType::PARALLEL:
+            default:
+                gripper_joint_closed = 0.0;
+                gripper_joint_open = -0.20;
+                gripper_motor_closed = 0.0;
+                gripper_motor_open = 4.95;
+                break;
+        }
+    }
 
     void update_limits_for_variant() {
         switch (variant) {
@@ -214,12 +258,15 @@ inline std::unique_ptr<ArmConfigBase> create_arm_config(const std::string& type)
 }
 
 /**
- * @brief Factory function to create ARM6 configuration with specific variant.
+ * @brief Factory function to create ARM6 configuration with specific variant and gripper type.
  * @param variant Arm variant (SINGLE, LEFT, RIGHT)
+ * @param gripper_type Gripper type (PARALLEL, SINGLE_SIDE)
  * @return Unique pointer to Arm6Config
  */
-inline std::unique_ptr<Arm6Config> create_arm6_config(Arm6Config::Variant variant = Arm6Config::Variant::SINGLE) {
-    return std::make_unique<Arm6Config>(variant);
+inline std::unique_ptr<Arm6Config> create_arm6_config(
+    Arm6Config::Variant variant = Arm6Config::Variant::SINGLE,
+    Arm6Config::GripperType gripper_type = Arm6Config::GripperType::PARALLEL) {
+    return std::make_unique<Arm6Config>(variant, gripper_type);
 }
 
 }  // namespace gim_arm_control

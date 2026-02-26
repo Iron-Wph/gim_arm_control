@@ -20,6 +20,7 @@ from ._gim_arm_control_ext import (
     # Enums
     MotorErrorCode,
     Arm6Variant,
+    GripperType,
     # Structs
     JointState,
     MotorDiagnostics,
@@ -81,6 +82,7 @@ __all__ = [
     # Enums
     "MotorErrorCode",
     "Arm6Variant",
+    "GripperType",
     "ControlMode",
     # Structs
     "JointState",

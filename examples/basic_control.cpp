@@ -28,16 +28,18 @@ void signal_handler(int /*signum*/) {
 void print_usage(const char* program) {
     std::cout << "Usage: " << program << " [options]\n"
               << "Options:\n"
-              << "  -c, --can <interface>  CAN interface (default: can0)\n"
-              << "  -v, --variant <type>   Arm variant: single, left, right (default: single)\n"
-              << "  -g, --gripper          Enable gripper\n"
-              << "  -h, --help             Show this help message\n";
+              << "  -c, --can <interface>      CAN interface (default: can0)\n"
+              << "  -v, --variant <type>       Arm variant: single, left, right (default: single)\n"
+              << "  -g, --gripper              Enable gripper\n"
+              << "  -t, --gripper-type <type>  Gripper type: parallel, single_side (default: parallel)\n"
+              << "  -h, --help                 Show this help message\n";
 }
 
 int main(int argc, char** argv) {
     // Parse command line arguments
     std::string can_interface = "can0";
     gim_arm_control::Arm6Config::Variant variant = gim_arm_control::Arm6Config::Variant::SINGLE;
+    gim_arm_control::Arm6Config::GripperType gripper_type = gim_arm_control::Arm6Config::GripperType::PARALLEL;
     bool enable_gripper = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -52,6 +54,13 @@ int main(int argc, char** argv) {
                 variant = gim_arm_control::Arm6Config::Variant::RIGHT;
             } else {
                 variant = gim_arm_control::Arm6Config::Variant::SINGLE;
+            }
+        } else if ((arg == "-t" || arg == "--gripper-type") && i + 1 < argc) {
+            std::string gt = argv[++i];
+            if (gt == "single_side") {
+                gripper_type = gim_arm_control::Arm6Config::GripperType::SINGLE_SIDE;
+            } else {
+                gripper_type = gim_arm_control::Arm6Config::GripperType::PARALLEL;
             }
         } else if (arg == "-g" || arg == "--gripper") {
             enable_gripper = true;
@@ -73,10 +82,11 @@ int main(int argc, char** argv) {
     std::cout << "Variant: " << (variant == gim_arm_control::Arm6Config::Variant::LEFT ? "left" :
                                   variant == gim_arm_control::Arm6Config::Variant::RIGHT ? "right" : "single") << "\n";
     std::cout << "Gripper: " << (enable_gripper ? "enabled" : "disabled") << "\n";
+    std::cout << "Gripper type: " << (gripper_type == gim_arm_control::Arm6Config::GripperType::SINGLE_SIDE ? "single_side" : "parallel") << "\n";
     std::cout << "Press Ctrl+C to exit\n\n";
 
     // Create configuration
-    auto config = gim_arm_control::create_arm6_config(variant);
+    auto config = gim_arm_control::create_arm6_config(variant, gripper_type);
     config->can_interface = can_interface;
     config->enable_gripper = enable_gripper;
     config->torque_limit_ratio = 0.8;  // 80% of peak torque

@@ -68,8 +68,6 @@ MID_FRAME = "arm6_link4"
 POSITION_STEP = 0.002  # meters per loop iteration when key held
 ORIENTATION_STEP = 0.02  # radians per loop iteration when key held
 GRIPPER_STEP = 0.01
-GRIPPER_OPEN = -0.20
-GRIPPER_CLOSED = 0.0
 DT = 0.01  # 100 Hz control loop
 RESET_DURATION = 3.0  # seconds for smooth reset
 
@@ -184,7 +182,9 @@ class KeyboardTeleop:
 
         # Control state
         self.current_link = "tool0"  # or "mid"
-        self.gripper_position = GRIPPER_CLOSED
+        self.gripper_open = controller.gripper_open_position
+        self.gripper_closed = controller.gripper_closed_position
+        self.gripper_position = self.gripper_closed
 
         # Velocity and acceleration filtering (matching ROS2 arm6_keyboard_teleop.py)
         self.prev_joints = np.zeros(self.dof)
@@ -199,7 +199,7 @@ class KeyboardTeleop:
         self.reset_mid_start = np.zeros(3)
         self.reset_tool_rpy_start = np.zeros(3)
         self.reset_mid_rpy_start = np.zeros(3)
-        self.reset_gripper_start = GRIPPER_CLOSED
+        self.reset_gripper_start = self.gripper_closed
 
         # Keyboard listener
         self.listener: Optional[keyboard.Listener] = None
@@ -325,9 +325,9 @@ class KeyboardTeleop:
 
             # Gripper control
             if "z" in pressed_keys:
-                self.gripper_position = min(GRIPPER_CLOSED, self.gripper_position + GRIPPER_STEP)
+                self.gripper_position = min(self.gripper_closed, self.gripper_position + GRIPPER_STEP)
             if "x" in pressed_keys:
-                self.gripper_position = max(GRIPPER_OPEN, self.gripper_position - GRIPPER_STEP)
+                self.gripper_position = max(self.gripper_open, self.gripper_position - GRIPPER_STEP)
 
         # Handle reset
         if "r" in pressed_keys:
@@ -349,7 +349,7 @@ class KeyboardTeleop:
             self.target_pos_mid = self.reset_mid_start + (self.home_mid_pos - self.reset_mid_start) * blend
             self.target_rpy = self.reset_tool_rpy_start + (self.home_tool_rpy - self.reset_tool_rpy_start) * blend
             self.target_rpy_mid = self.reset_mid_rpy_start + (self.home_mid_rpy - self.reset_mid_rpy_start) * blend
-            self.gripper_position = self.reset_gripper_start + (GRIPPER_CLOSED - self.reset_gripper_start) * blend
+            self.gripper_position = self.reset_gripper_start + (self.gripper_closed - self.reset_gripper_start) * blend
 
             self.reset_steps -= 1
             if self.reset_steps == 0:
@@ -357,7 +357,7 @@ class KeyboardTeleop:
                 self.target_rpy[:] = self.home_tool_rpy
                 self.target_pos_mid[:] = self.home_mid_pos
                 self.target_rpy_mid[:] = self.home_mid_rpy
-                self.gripper_position = GRIPPER_CLOSED
+                self.gripper_position = self.gripper_closed
                 print("Reset complete.")
 
         # Update IK targets
@@ -485,6 +485,12 @@ def main():
         default="position",
         help="Initial control mode (default: position)"
     )
+    parser.add_argument(
+        "-t", "--gripper-type",
+        choices=["parallel", "single_side"],
+        default="parallel",
+        help="Gripper type (default: parallel)"
+    )
     parser.add_argument("--urdf", type=str, default=None,
                         help="Path to URDF directory (auto-detected if not specified)")
     args = parser.parse_args()
@@ -509,6 +515,7 @@ def main():
     config = ControllerConfig(
         can_interface=args.can,
         enable_gripper=not args.no_gripper,
+        gripper_type=args.gripper_type,
         # feedforward_mode="full",  # Enable g + M*ddq + C*dq for GRAVITY_COMP/MOMENTUM modes
     )
 

@@ -60,6 +60,17 @@ bool HardwareInterface::initialize() {
                 config_->get_gripper_send_can_id(),
                 config_->get_gripper_recv_can_id()
             );
+
+            // Pass gripper position mapping from config to low-level component
+            const auto* arm6_config = dynamic_cast<const Arm6Config*>(config_.get());
+            if (arm6_config) {
+                gim_arm_->get_gripper().set_position_mapping(
+                    arm6_config->gripper_joint_open,
+                    arm6_config->gripper_joint_closed,
+                    arm6_config->gripper_motor_open,
+                    arm6_config->gripper_motor_closed
+                );
+            }
         }
 
         initialized_ = true;
