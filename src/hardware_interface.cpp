@@ -109,6 +109,9 @@ bool HardwareInterface::enable(bool return_to_zero_flag) {
 
         enabled_ = true;
 
+        // Reset gripper speed limit so first write() seeds from command
+        gripper_speed_limit_initialized_ = false;
+
         // Return to zero position if requested
         if (return_to_zero_flag) {
             return_to_zero();
@@ -248,6 +251,9 @@ bool HardwareInterface::write() {
 
         // Handle gripper if enabled
         if (config_->has_gripper() && command_.gripper) {
+            // Enforce gripper speed limit in joint space before conversion
+            enforce_gripper_speed_limit(command_.gripper->position);
+
             const auto* arm6_config = dynamic_cast<const Arm6Config*>(config_.get());
             double motor_cmd = command_.gripper->position;
             if (arm6_config) {
@@ -439,6 +445,47 @@ double HardwareInterface::clamp_torque(size_t joint_index, double torque) {
 
     double limit = config_->torque_limit_ratio * peak_torques[joint_index];
     return std::max(-limit, std::min(limit, torque));
+}
+
+void HardwareInterface::enforce_gripper_speed_limit(double& gripper_joint_position) {
+    if (config_->gripper_max_speed <= 0.0) {
+        return;  // Speed limiting disabled
+    }
+
+    auto now = std::chrono::steady_clock::now();
+
+    if (!gripper_speed_limit_initialized_) {
+        last_gripper_cmd_position_ = gripper_joint_position;
+        last_gripper_cmd_time_ = now;
+        gripper_speed_limit_initialized_ = true;
+        return;
+    }
+
+    double dt = std::chrono::duration<double>(now - last_gripper_cmd_time_).count();
+    if (dt <= 0.0) {
+        gripper_joint_position = last_gripper_cmd_position_;
+        return;
+    }
+
+    double max_delta = config_->gripper_max_speed * dt;
+    double requested = gripper_joint_position;
+    double delta = requested - last_gripper_cmd_position_;
+    double clamped = requested;
+
+    if (delta > max_delta) {
+        clamped = last_gripper_cmd_position_ + max_delta;
+    } else if (delta < -max_delta) {
+        clamped = last_gripper_cmd_position_ - max_delta;
+    }
+
+    if (clamped != requested) {
+        GIM_LOG_DEBUG("Gripper speed limited: {:.4f} -> {:.4f} (max_delta: {:.4f}, dt: {:.4f})",
+                     requested, clamped, max_delta, dt);
+        gripper_joint_position = clamped;
+    }
+
+    last_gripper_cmd_position_ = gripper_joint_position;
+    last_gripper_cmd_time_ = now;
 }
 
 }  // namespace gim_arm_control

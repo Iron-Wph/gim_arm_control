@@ -1,6 +1,7 @@
 #pragma once
 
 #include <arm6/can/socket/arm6.hpp>
+#include <chrono>
 #include <memory>
 
 #include "arm_config.hpp"
@@ -247,6 +248,12 @@ private:
     void enforce_torque_limits(std::vector<arm6::damiao_motor::MITParam>& params);
     double clamp_position(size_t joint_index, double position);
     double clamp_torque(size_t joint_index, double torque);
+    void enforce_gripper_speed_limit(double& gripper_joint_position);
+
+    // Gripper speed limit tracking
+    double last_gripper_cmd_position_ = 0.0;
+    bool gripper_speed_limit_initialized_ = false;
+    std::chrono::steady_clock::time_point last_gripper_cmd_time_;
 };
 
 }  // namespace gim_arm_control

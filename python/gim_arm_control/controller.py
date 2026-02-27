@@ -84,6 +84,9 @@ class ControllerConfig:
     gravity_torque_limit_ratio: float = 0.8              # Ratio of peak for gravity comp
     peak_torques: Optional[np.ndarray] = None            # Per-joint peak torques
 
+    # Gripper speed limit
+    gripper_max_speed: float = 0.2  # rad/s in joint space, 0 = no limit
+
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
 
@@ -151,6 +154,7 @@ class GimArmController:
         self._arm_config.can_interface = config.can_interface
         self._arm_config.enable_gripper = config.enable_gripper
         self._arm_config.torque_limit_ratio = config.torque_limit_ratio
+        self._arm_config.gripper_max_speed = config.gripper_max_speed
 
         # Store gripper positions from config
         self._gripper_joint_open = self._arm_config.gripper_joint_open
@@ -239,6 +243,7 @@ class GimArmController:
             arm_config.can_interface = self._config.can_interface
             arm_config.enable_gripper = self._config.enable_gripper
             arm_config.torque_limit_ratio = self._config.torque_limit_ratio
+            arm_config.gripper_max_speed = self._config.gripper_max_speed
 
             # Update stored gripper positions
             self._gripper_joint_open = arm_config.gripper_joint_open

@@ -21,6 +21,7 @@ struct ArmConfigBase {
     bool enable_can_fd = true;
     double torque_limit_ratio = 0.8;
     bool enforce_position_limits = true;
+    double gripper_max_speed = 0.0;  // rad/s in joint space, 0 = no limit
 
     virtual ~ArmConfigBase() = default;
 
@@ -216,7 +217,7 @@ private:
             case GripperType::SINGLE_SIDE:
                 gripper_joint_closed = 0.0;
                 gripper_joint_open = -0.20;
-                gripper_motor_closed = 0.2;
+                gripper_motor_closed = 0.5;
                 gripper_motor_open = -1.3;
                 break;
             case GripperType::PARALLEL:

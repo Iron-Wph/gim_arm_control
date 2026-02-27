@@ -126,6 +126,7 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .def_rw("enable_can_fd", &ArmConfigBase::enable_can_fd, "Enable CAN FD")
         .def_rw("torque_limit_ratio", &ArmConfigBase::torque_limit_ratio, "Torque limit as ratio of peak (0-1)")
         .def_rw("enforce_position_limits", &ArmConfigBase::enforce_position_limits, "Enforce position limits")
+        .def_rw("gripper_max_speed", &ArmConfigBase::gripper_max_speed, "Max gripper speed in joint space rad/s (0 = unlimited)")
         .def("get_dof", &ArmConfigBase::get_dof, "Get number of degrees of freedom")
         .def("get_arm_type", &ArmConfigBase::get_arm_type, "Get arm type string")
         .def("get_position_min_limits", [](const ArmConfigBase& self) {
