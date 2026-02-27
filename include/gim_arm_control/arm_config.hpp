@@ -216,8 +216,8 @@ private:
             case GripperType::SINGLE_SIDE:
                 gripper_joint_closed = 0.0;
                 gripper_joint_open = -0.20;
-                gripper_motor_closed = 0.0;
-                gripper_motor_open = -1.2;
+                gripper_motor_closed = 0.2;
+                gripper_motor_open = -1.3;
                 break;
             case GripperType::PARALLEL:
             default:

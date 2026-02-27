@@ -63,7 +63,7 @@ class ControllerConfig:
     external_torque_scale: float = 1.0   # momentum_observer_external_scale
 
     # Default gains for all modes (matching ROS2 hardware interface)
-    default_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 250.0, 200.0, 40.75, 6.0, 5.25]))
+    default_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 250.0, 200.0, 40.75, 20.0, 10.0]))
     default_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 25.0, 20.0, 2.5, 0.75, 0.5]))
 
     # Friction model parameters (matching ROS2)
