@@ -53,7 +53,7 @@ class ControllerConfig:
     control_rate_hz: float = 500.0
     torque_limit_ratio: float = 0.8
     gravity_scale: float = 0.97
-    observer_gain: float = 10.0
+    observer_gain: float = 7.5
     gravity_comp_damping: float = 0.5
     urdf_path: Optional[str] = None
 
@@ -63,8 +63,8 @@ class ControllerConfig:
     external_torque_scale: float = 1.0   # momentum_observer_external_scale
 
     # Default gains for all modes (matching ROS2 hardware interface)
-    default_kp: np.ndarray = field(default_factory=lambda: np.array([60.0, 250.0, 200.0, 40.75, 20.0, 10.0]))
-    default_kd: np.ndarray = field(default_factory=lambda: np.array([1.98, 25.0, 20.0, 2.5, 0.75, 0.5]))
+    default_kp: np.ndarray = field(default_factory=lambda: np.array([150.0, 250.0, 200.0, 40.75, 20.0, 10.0]))
+    default_kd: np.ndarray = field(default_factory=lambda: np.array([10.0, 25.0, 20.0, 2.5, 0.75, 0.5]))
 
     # Friction model parameters (matching ROS2)
     coulomb_friction: float = DEFAULT_COULOMB_FRICTION
@@ -85,7 +85,7 @@ class ControllerConfig:
     peak_torques: Optional[np.ndarray] = None            # Per-joint peak torques
 
     # Gripper speed limit
-    gripper_max_speed: float = 0.2  # rad/s in joint space, 0 = no limit
+    gripper_max_speed: float = 0.5  # rad/s in joint space, 0 = no limit
 
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
