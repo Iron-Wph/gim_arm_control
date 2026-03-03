@@ -22,6 +22,7 @@ struct ArmConfigBase {
     double torque_limit_ratio = 0.8;
     bool enforce_position_limits = true;
     double gripper_max_speed = 0.0;  // rad/s in joint space, 0 = no limit
+    double joint_max_speed = 2.0;   // rad/s, 0 = no limit
 
     virtual ~ArmConfigBase() = default;
 
