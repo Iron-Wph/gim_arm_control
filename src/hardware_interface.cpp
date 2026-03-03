@@ -453,7 +453,7 @@ double HardwareInterface::clamp_torque(size_t joint_index, double torque) {
 }
 
 void HardwareInterface::enforce_joint_speed_limits() {
-    if (config_->joint_max_speed <= 0.0) {
+    if (config_->joint_max_speed.empty()) {
         return;  // Speed limiting disabled
     }
 
@@ -477,9 +477,14 @@ void HardwareInterface::enforce_joint_speed_limits() {
         return;
     }
 
-    double max_delta = config_->joint_max_speed * dt;
-
     for (size_t i = 0; i < dof; ++i) {
+        double limit = (i < config_->joint_max_speed.size()) ? config_->joint_max_speed[i] : 0.0;
+        if (limit <= 0.0) {
+            last_joint_cmd_positions_[i] = command_.joints[i].position;
+            continue;  // No limit for this joint
+        }
+
+        double max_delta = limit * dt;
         double requested = command_.joints[i].position;
         double delta = requested - last_joint_cmd_positions_[i];
         double clamped = requested;

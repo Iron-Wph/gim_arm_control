@@ -86,7 +86,7 @@ class ControllerConfig:
 
     # Speed limits
     gripper_max_speed: float = 0.5  # rad/s in joint space, 0 = no limit
-    joint_max_speed: float = 3.0    # rad/s, 0 = no limit
+    joint_max_speed: Optional[np.ndarray] = field(default_factory=lambda: np.array([4.0, 3.0, 3.0, 3.0, 3.0, 3.0]))  # rad/s per joint, None = no limit
 
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
@@ -156,7 +156,8 @@ class GimArmController:
         self._arm_config.enable_gripper = config.enable_gripper
         self._arm_config.torque_limit_ratio = config.torque_limit_ratio
         self._arm_config.gripper_max_speed = config.gripper_max_speed
-        self._arm_config.joint_max_speed = config.joint_max_speed
+        if config.joint_max_speed is not None:
+            self._arm_config.joint_max_speed = list(config.joint_max_speed)
 
         # Store gripper positions from config
         self._gripper_joint_open = self._arm_config.gripper_joint_open
@@ -246,7 +247,8 @@ class GimArmController:
             arm_config.enable_gripper = self._config.enable_gripper
             arm_config.torque_limit_ratio = self._config.torque_limit_ratio
             arm_config.gripper_max_speed = self._config.gripper_max_speed
-            arm_config.joint_max_speed = self._config.joint_max_speed
+            if self._config.joint_max_speed is not None:
+                arm_config.joint_max_speed = list(self._config.joint_max_speed)
 
             # Update stored gripper positions
             self._gripper_joint_open = arm_config.gripper_joint_open
