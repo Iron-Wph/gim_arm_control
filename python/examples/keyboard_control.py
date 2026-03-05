@@ -459,6 +459,8 @@ def print_status(ctrl: GimArmController, teleop: KeyboardTeleop):
     print(f"EEF XYZ:  [{xyz[0]:7.4f}, {xyz[1]:7.4f}, {xyz[2]:7.4f}] m")
     print(f"EEF RPY:  [{rpy[0]:7.3f}, {rpy[1]:7.3f}, {rpy[2]:7.3f}] rad")
     print(f"Gripper:  {teleop.gripper_position:.3f}")
+    if reading.gripper_position is not None:
+        print(f"Gripper motor: {reading.gripper_position:7.4f} rad")
 
     # Show external torque if available
     if reading.external_torque is not None:

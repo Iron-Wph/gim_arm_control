@@ -162,7 +162,7 @@ public:
     arm6::damiao_motor::MotorType get_gripper_motor_type() const override {
         return arm6::damiao_motor::MotorType::DM4310;
     }
-    double get_gripper_kp() const override { return 5.0; }
+    double get_gripper_kp() const override { return 2.5; }
     double get_gripper_kd() const override { return 0.1; }
 
     /**
@@ -218,7 +218,7 @@ private:
             case GripperType::SINGLE_SIDE:
                 gripper_joint_closed = 0.0;
                 gripper_joint_open = -0.20;
-                gripper_motor_closed = 0.2;
+                gripper_motor_closed = 0.1;
                 gripper_motor_open = -1.55;
                 break;
             case GripperType::PARALLEL:

@@ -107,6 +107,7 @@ class ArmReading:
     has_fault: bool
     fault_joints: List[int]
     diagnostics: List[gim.MotorDiagnostics]
+    gripper_position: Optional[float]       # rad, None if no gripper
 
 
 class GimArmController:
@@ -783,6 +784,7 @@ class GimArmController:
             has_fault=state.has_any_fault(),
             fault_joints=[i for i in range(self._dof) if state.diagnostics[i].has_fault()],
             diagnostics=list(state.diagnostics),
+            gripper_position=state.gripper.position if state.gripper else None,
         )
 
         with self._reading_lock:
