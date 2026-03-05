@@ -665,6 +665,8 @@ class GimArmController:
         state = self._hw.get_state()
         start_pos = np.array([state.joints[i].position for i in range(self._dof)])
         target_pos = np.zeros(self._dof)
+        gripper_start_pos = state.gripper.position if (self._config.enable_gripper and state.gripper) else None
+        gripper_target_pos = self._gripper_joint_open
 
         dt = 1.0 / self._config.control_rate_hz
         total_steps = max(1, int(duration / dt))
@@ -695,6 +697,10 @@ class GimArmController:
                 cmd.joints[i].effort = tau_g[i]
                 cmd.joints[i].kp = self._config.default_kp[i]
                 cmd.joints[i].kd = self._config.default_kd[i]
+
+            if gripper_start_pos is not None:
+                gripper_pos = gripper_start_pos + (gripper_target_pos - gripper_start_pos) * blend
+                cmd.gripper.position = gripper_pos
 
             # Send command
             self._hw.set_command(cmd)
