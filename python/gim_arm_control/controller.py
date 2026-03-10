@@ -638,25 +638,34 @@ class GimArmController:
         """Get the gripper closed position in joint space."""
         return self._gripper_joint_closed
 
-    def return_to_zero(self, duration: float = 2.0) -> bool:
+    def move_to_position(
+        self,
+        target: np.ndarray,
+        duration: float = 2.0,
+        gripper_target: Optional[float] = None,
+    ) -> bool:
         """
-        Smoothly move arm to zero position using quintic interpolation.
+        Smoothly move arm to a target joint position using quintic interpolation.
 
         This method blocks until the motion is complete.
 
         Note: When using background thread mode (start_thread=True), this method
-        is not supported during operation. Use start(return_to_zero=True) instead,
-        or call stop() then start(return_to_zero=True) to reset during operation.
-        For non-threaded mode (start_thread=False), this can be called at any time.
+        is not supported during operation. Use start_thread=False or call this
+        before starting the background thread.
 
         Args:
+            target: Target joint positions (rad), array-like of length dof (6).
             duration: Time in seconds for the motion (default 2.0).
+            gripper_target: Optional target gripper position in joint space.
+                Only used if gripper is enabled.
 
         Returns:
             True if successful, False if hardware not initialized.
 
         Raises:
             RuntimeError: If called while background thread is active.
+            ValueError: If target length doesn't match dof, or positions are
+                out of bounds.
         """
         if self._hw is None:
             return False
@@ -664,16 +673,46 @@ class GimArmController:
         # Cannot safely call during background thread operation
         if self._thread is not None:
             raise RuntimeError(
-                "return_to_zero() cannot be called while background thread is active. "
-                "Use start(return_to_zero=True) at startup, or call stop() then "
-                "start(return_to_zero=True) to reset during operation."
+                "move_to_position() cannot be called while background thread is active. "
+                "Call stop() first, or use start_thread=False for manual control."
             )
+
+        # Validate target
+        target = np.asarray(target, dtype=np.float64)
+        if target.shape != (self._dof,):
+            raise ValueError(
+                f"target must have length {self._dof}, got shape {target.shape}"
+            )
+
+        # Validate arm joint limits
+        pos_min = np.array(self._arm_config.get_position_min_limits())
+        pos_max = np.array(self._arm_config.get_position_max_limits())
+        for i in range(self._dof):
+            if target[i] < pos_min[i] or target[i] > pos_max[i]:
+                raise ValueError(
+                    f"Joint {i} target {target[i]:.4f} out of bounds "
+                    f"[{pos_min[i]:.4f}, {pos_max[i]:.4f}]"
+                )
+
+        # Validate gripper target
+        if gripper_target is not None and self._config.enable_gripper:
+            grip_lo = min(self._gripper_joint_open, self._gripper_joint_closed)
+            grip_hi = max(self._gripper_joint_open, self._gripper_joint_closed)
+            if gripper_target < grip_lo or gripper_target > grip_hi:
+                raise ValueError(
+                    f"Gripper target {gripper_target:.4f} out of bounds "
+                    f"[{grip_lo:.4f}, {grip_hi:.4f}]"
+                )
 
         # Read current position
         self._hw.read()
         state = self._hw.get_state()
         start_pos = np.array([state.joints[i].position for i in range(self._dof)])
-        target_pos = np.zeros(self._dof)
+
+        # Get gripper start position (always read so we can interpolate)
+        start_gripper = None
+        if self._config.enable_gripper and state.gripper is not None:
+            start_gripper = state.gripper.position
 
         dt = 1.0 / self._config.control_rate_hz
         total_steps = max(1, int(duration / dt))
@@ -688,7 +727,7 @@ class GimArmController:
             blend = smoothstep(t)
 
             # Interpolate position
-            pos = start_pos + (target_pos - start_pos) * blend
+            pos = start_pos + (target - start_pos) * blend
 
             # Create command with position control + gravity feedforward
             cmd = gim.ArmCommand.create(self._dof, self._config.enable_gripper)
@@ -705,6 +744,13 @@ class GimArmController:
                 cmd.joints[i].kp = self._config.default_kp[i]
                 cmd.joints[i].kd = self._config.default_kd[i]
 
+            # Interpolate gripper if target specified, otherwise hold current
+            if start_gripper is not None:
+                if gripper_target is not None:
+                    cmd.gripper.position = start_gripper + (gripper_target - start_gripper) * blend
+                else:
+                    cmd.gripper.position = start_gripper
+
             # Send command
             self._hw.set_command(cmd)
             self._hw.write()
@@ -716,6 +762,28 @@ class GimArmController:
             time.sleep(dt)
 
         return True
+
+    def return_to_zero(self, duration: float = 2.0) -> bool:
+        """
+        Smoothly move arm to zero position using quintic interpolation.
+
+        This is a convenience wrapper around move_to_position() that targets
+        the zero joint configuration.
+
+        Args:
+            duration: Time in seconds for the motion (default 2.0).
+
+        Returns:
+            True if successful, False if hardware not initialized.
+
+        Raises:
+            RuntimeError: If called while background thread is active.
+        """
+        return self.move_to_position(
+            np.zeros(self._dof),
+            duration=duration,
+            gripper_target=self._gripper_joint_open,
+        )
 
     def _control_loop(self) -> None:
         """Background control loop running at control_rate_hz."""
