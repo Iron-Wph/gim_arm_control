@@ -106,6 +106,10 @@ class ArmReading:
     has_fault: bool
     fault_joints: List[int]
     diagnostics: List[gim.MotorDiagnostics]
+    gripper_position: Optional[float] = None
+    gripper_velocity: Optional[float] = None
+    gripper_effort: Optional[float] = None
+    gripper_diagnostics: Optional[gim.MotorDiagnostics] = None
 
 
 class GimArmController:
@@ -439,6 +443,11 @@ class GimArmController:
         reading = self.get_reading()
         return reading.effort.copy() if reading else None
 
+    def get_gripper_position(self) -> Optional[float]:
+        """Get current gripper position, or None if gripper not enabled or not started."""
+        reading = self.get_reading()
+        return reading.gripper_position if reading else None
+
     def get_external_torque(self) -> Optional[np.ndarray]:
         """Get estimated external torque from momentum observer."""
         reading = self.get_reading()
@@ -768,6 +777,20 @@ class GimArmController:
         self._hw.set_command(cmd)
         self._hw.write()
 
+        # Extract gripper state
+        gripper_pos = gripper_vel = gripper_eff = None
+        gripper_diag = None
+        if self._config.enable_gripper and state.gripper is not None:
+            gripper_pos = state.gripper.position
+            gripper_vel = state.gripper.velocity
+            gripper_eff = state.gripper.effort
+            gripper_diag = state.gripper_diagnostics
+
+        # Check faults (include gripper if enabled)
+        has_fault = state.has_any_fault()
+        if gripper_diag is not None and gripper_diag.has_fault():
+            has_fault = True
+
         # Update reading cache
         reading = ArmReading(
             position=q.copy(),
@@ -775,9 +798,13 @@ class GimArmController:
             effort=tau_measured.copy(),
             external_torque=tau_ext.copy() if tau_ext is not None else None,
             timestamp=time.time(),
-            has_fault=state.has_any_fault(),
+            has_fault=has_fault,
             fault_joints=[i for i in range(self._dof) if state.diagnostics[i].has_fault()],
             diagnostics=list(state.diagnostics),
+            gripper_position=gripper_pos,
+            gripper_velocity=gripper_vel,
+            gripper_effort=gripper_eff,
+            gripper_diagnostics=gripper_diag,
         )
 
         with self._reading_lock:
