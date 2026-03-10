@@ -15,6 +15,7 @@ Example:
     >>> controller.stop()
 """
 
+import logging
 import threading
 import time
 from dataclasses import dataclass, field
@@ -32,6 +33,8 @@ from .constants import (
     DEFAULT_VISCOUS_FRICTION,
 )
 from .dynamics import GravityCompensator, MomentumObserver
+
+logger = logging.getLogger(__name__)
 
 
 class ControlMode(Enum):
@@ -208,6 +211,9 @@ class GimArmController:
         self._desired_ddq: Optional[np.ndarray] = None
         self._has_feedforward_target: bool = False
 
+        # Fault logging throttle
+        self._last_fault_log_time: float = 0.0
+
     def _parse_feedforward_mode(self) -> Tuple[bool, bool, bool]:
         """Parse feedforward mode string like 'gravity,inertia,coriolis'.
 
@@ -294,7 +300,7 @@ class GimArmController:
                     joint_multipliers=self._config.joint_multipliers,
                 )
             except Exception as e:
-                print(f"Warning: Failed to load dynamics model: {e}")
+                logger.warning("Failed to load dynamics model: %s", e)
                 self._gravity_comp = None
                 self._momentum_observer = None
 
@@ -790,6 +796,16 @@ class GimArmController:
         has_fault = state.has_any_fault()
         if gripper_diag is not None and gripper_diag.has_fault():
             has_fault = True
+
+        if has_fault:
+            now = time.time()
+            if now - self._last_fault_log_time >= 0.5:
+                self._last_fault_log_time = now
+                for i in range(self._dof):
+                    if state.diagnostics[i].has_fault():
+                        logger.warning("Motor fault on joint %d: %s", i + 1, state.diagnostics[i].error_string())
+                if gripper_diag is not None and gripper_diag.has_fault():
+                    logger.warning("Motor fault on gripper: %s", gripper_diag.error_string())
 
         # Update reading cache
         reading = ArmReading(
