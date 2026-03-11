@@ -12,11 +12,11 @@ license = {text = "MIT"}
 dependencies = [
     "numpy",
     "pin",  # Pinocchio
-    "placo",
-    "pynput"
 ]
 
 [project.optional-dependencies]
+pin270 = ["pin==2.7.0", "numpy<2"]
+examples = ["placo", "pynput"]
 dev = ["pytest", "pytest-cov"]
 
 [tool.scikit-build]
