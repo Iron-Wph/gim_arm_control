@@ -36,6 +36,12 @@ def main():
         help="CAN interface (default: can0)"
     )
     parser.add_argument(
+        "-v", "--variant",
+        choices=["gim_arm", "gim_arm_xl"],
+        default="gim_arm",
+        help="Arm variant (default: gim_arm)"
+    )
+    parser.add_argument(
         "-g", "--gripper",
         action="store_true",
         help="Enable gripper"
@@ -49,13 +55,18 @@ def main():
     # Initialize logging
     gim.init_logging("info")
 
+    # Map variant string to enum
+    variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
+    variant_enum = variant_map[args.variant]
+
     print("=== GIM Arm Control Basic Example (Python) ===")
     print(f"CAN interface: {args.can}")
+    print(f"Variant: {args.variant}")
     print(f"Gripper: {'enabled' if args.gripper else 'disabled'}")
     print("Press Ctrl+C to exit\n")
 
     # Create configuration
-    config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
+    config = gim.create_arm6_config(variant_enum)
     config.can_interface = args.can
     config.enable_gripper = args.gripper
     config.torque_limit_ratio = 0.8  # 80% of peak torque

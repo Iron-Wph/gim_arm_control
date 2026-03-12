@@ -45,9 +45,12 @@ from ._gim_arm_control_ext import (
 
 from .dynamics import GravityCompensator, MomentumObserver
 from .utils import ButterworthFilter, get_default_urdf_path, load_arm6_model
+from .utils.urdf_loader import get_urdf_path
 from .controller import GimArmController, ControllerConfig, ControlMode, ArmReading
 from .constants import (
     ARM6_PEAK_TORQUES,
+    ARM6_XL_PEAK_TORQUES,
+    VARIANT_PEAK_TORQUES,
     DEFAULT_COULOMB_FRICTION,
     DEFAULT_VISCOUS_FRICTION,
     DEFAULT_COULOMB_DEADBAND,
@@ -113,9 +116,12 @@ __all__ = [
     # Utils
     "ButterworthFilter",
     "get_default_urdf_path",
+    "get_urdf_path",
     "load_arm6_model",
     # Constants
     "ARM6_PEAK_TORQUES",
+    "ARM6_XL_PEAK_TORQUES",
+    "VARIANT_PEAK_TORQUES",
     "DEFAULT_COULOMB_FRICTION",
     "DEFAULT_VISCOUS_FRICTION",
     "DEFAULT_COULOMB_DEADBAND",

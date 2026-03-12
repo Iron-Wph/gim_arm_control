@@ -39,7 +39,8 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .value("OVERLOAD", MotorErrorCode::OVERLOAD);
 
     nb::enum_<Arm6Config::Variant>(m, "Arm6Variant", "Arm variant selection")
-        .value("GIM_ARM", Arm6Config::Variant::GIM_ARM, "GIM ARM6 robot arm");
+        .value("GIM_ARM", Arm6Config::Variant::GIM_ARM, "GIM ARM6 robot arm")
+        .value("GIM_ARM_XL", Arm6Config::Variant::GIM_ARM_XL, "GIM ARM6 XL robot arm (larger motors)");
 
     nb::enum_<Arm6Config::GripperType>(m, "GripperType", "Gripper type for different mechanical linkages")
         .value("PARALLEL", Arm6Config::GripperType::PARALLEL, "Parallel jaw gripper (original)")

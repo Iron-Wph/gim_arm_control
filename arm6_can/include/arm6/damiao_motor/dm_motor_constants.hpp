@@ -33,7 +33,8 @@ enum class MotorType : uint8_t {
     DMH3510 = 10,
     DMH6215 = 11,
     DMG6220 = 12,
-    COUNT = 13
+    DM6248P = 13,
+    COUNT = 14
 };
 
 enum class RID : uint8_t {
@@ -97,8 +98,8 @@ inline constexpr std::array<LimitParam, static_cast<std::size_t>(MotorType::COUN
         {12.5, 50, 5},    // DM3507
         {12.5, 30, 10},   // DM4310
         {12.5, 50, 10},   // DM4310_48V
-        {12.5, 8, 28},    // DM4340
-        {12.5, 10, 28},   // DM4340_48V
+        {12.5, 5.4, 28},  // DM4340
+        {12.5, 10.5, 28}, // DM4340_48V
         {12.5, 45, 20},   // DM6006
         {12.5, 45, 40},   // DM8006
         {12.5, 45, 54},   // DM8009
@@ -106,6 +107,7 @@ inline constexpr std::array<LimitParam, static_cast<std::size_t>(MotorType::COUN
         {12.5, 20, 200},  // DM10010
         {12.5, 280, 1},   // DMH3510
         {12.5, 45, 10},   // DMH6215
-        {12.5, 45, 10}    // DMG6220
+        {12.5, 45, 10},   // DMG6220
+        {12.5, 6.3, 97}   // DM6248P
     }};
 }  // namespace arm6::damiao_motor

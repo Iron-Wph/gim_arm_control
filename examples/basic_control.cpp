@@ -29,7 +29,7 @@ void print_usage(const char* program) {
     std::cout << "Usage: " << program << " [options]\n"
               << "Options:\n"
               << "  -c, --can <interface>      CAN interface (default: can0)\n"
-              << "  -v, --variant <type>       Arm variant: gim_arm (default: gim_arm)\n"
+              << "  -v, --variant <type>       Arm variant: gim_arm, gim_arm_xl (default: gim_arm)\n"
               << "  -g, --gripper              Enable gripper\n"
               << "  -t, --gripper-type <type>  Gripper type: parallel, single_side (default: parallel)\n"
               << "  -h, --help                 Show this help message\n";
@@ -50,6 +50,8 @@ int main(int argc, char** argv) {
             std::string v = argv[++i];
             if (v == "gim_arm") {
                 variant = gim_arm_control::Arm6Config::Variant::GIM_ARM;
+            } else if (v == "gim_arm_xl") {
+                variant = gim_arm_control::Arm6Config::Variant::GIM_ARM_XL;
             } else {
                 variant = gim_arm_control::Arm6Config::Variant::GIM_ARM;
             }
@@ -77,7 +79,7 @@ int main(int argc, char** argv) {
 
     std::cout << "=== GIM Arm Control Basic Example ===\n";
     std::cout << "CAN interface: " << can_interface << "\n";
-    std::cout << "Variant: gim_arm\n";
+    std::cout << "Variant: " << (variant == gim_arm_control::Arm6Config::Variant::GIM_ARM_XL ? "gim_arm_xl" : "gim_arm") << "\n";
     std::cout << "Gripper: " << (enable_gripper ? "enabled" : "disabled") << "\n";
     std::cout << "Gripper type: " << (gripper_type == gim_arm_control::Arm6Config::GripperType::SINGLE_SIDE ? "single_side" : "parallel") << "\n";
     std::cout << "Press Ctrl+C to exit\n\n";

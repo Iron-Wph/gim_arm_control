@@ -41,6 +41,12 @@ def main():
         help="CAN interface (default: can0)"
     )
     parser.add_argument(
+        "-v", "--variant",
+        choices=["gim_arm", "gim_arm_xl"],
+        default="gim_arm",
+        help="Arm variant (default: gim_arm)"
+    )
+    parser.add_argument(
         "-g", "--gripper",
         action="store_true",
         help="Enable gripper"
@@ -80,11 +86,16 @@ def main():
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
+    # Map variant string to enum
+    variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
+    variant_enum = variant_map[args.variant]
+
     # Initialize logging
     gim.init_logging("info")
 
     print("=== GIM Arm Gravity Compensation Example ===")
     print(f"CAN interface: {args.can}")
+    print(f"Variant: {args.variant}")
     print(f"Gripper: {'enabled' if args.gripper else 'disabled'}")
     print(f"Gravity scale: {args.gravity_scale}")
     print(f"Kp: {args.kp}, Kd: {args.kd}")
@@ -92,7 +103,7 @@ def main():
     print("Press Ctrl+C to exit\n")
 
     # Create configuration
-    config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
+    config = gim.create_arm6_config(variant_enum)
     config.can_interface = args.can
     config.enable_gripper = args.gripper
     config.torque_limit_ratio = 0.8
@@ -100,9 +111,15 @@ def main():
     # Create hardware interface
     arm = gim.HardwareInterface(config)
 
+    # Get variant-aware URDF and peak torques
+    from gim_arm_control.utils.urdf_loader import get_urdf_path
+    from gim_arm_control.constants import VARIANT_PEAK_TORQUES
+    urdf_path = get_urdf_path(args.variant)
+    peak_torques = VARIANT_PEAK_TORQUES[args.variant]
+
     # Create gravity compensator
     try:
-        gravity_comp = GravityCompensator.from_urdf(gravity_scale=args.gravity_scale)
+        gravity_comp = GravityCompensator.from_urdf(urdf_path=urdf_path, gravity_scale=args.gravity_scale)
         print(f"Loaded dynamics model with {gravity_comp.nv} DOF")
     except FileNotFoundError as e:
         print(f"Error loading URDF: {e}")
@@ -111,7 +128,7 @@ def main():
     # Create momentum observer for collision detection (if enabled)
     momentum_observer = None
     if args.collision_detect:
-        momentum_observer = MomentumObserver.from_urdf(gain=10.0)
+        momentum_observer = MomentumObserver.from_urdf(urdf_path=urdf_path, gain=10.0)
         print("Momentum observer created for collision detection")
 
     # Initialize

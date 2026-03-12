@@ -31,7 +31,9 @@ from .constants import (
     DEFAULT_COULOMB_DEADBAND,
     DEFAULT_COULOMB_FRICTION,
     DEFAULT_VISCOUS_FRICTION,
+    VARIANT_PEAK_TORQUES,
 )
+from .utils.urdf_loader import get_urdf_path
 from .dynamics import GravityCompensator, MomentumObserver
 
 logger = logging.getLogger(__name__)
@@ -151,7 +153,7 @@ class GimArmController:
         self._dof = 6
 
         # Map variant and gripper type strings to enums
-        variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM}
+        variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
         gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
         arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
         gripper_type_enum = gripper_type_map.get(config.gripper_type.lower(), gim.GripperType.PARALLEL)
@@ -244,7 +246,7 @@ class GimArmController:
                 return True
 
             # Create hardware interface (re-derive enums from config strings)
-            variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM}
+            variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
             gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
             arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
             gripper_type_enum = gripper_type_map.get(self._config.gripper_type.lower(), gim.GripperType.PARALLEL)
@@ -273,22 +275,31 @@ class GimArmController:
 
             self._dof = self._hw.get_dof()
 
-            # Get peak torques (use config or default)
+            # Get peak torques (use config or variant default)
             peak_torques = self._config.peak_torques
             if peak_torques is None:
-                peak_torques = ARM6_PEAK_TORQUES[:self._dof].copy()
+                variant_torques = VARIANT_PEAK_TORQUES.get(self._config.arm_variant.lower(), ARM6_PEAK_TORQUES)
+                peak_torques = variant_torques[:self._dof].copy()
+
+            # Auto-select URDF path based on variant if not specified
+            urdf_path = self._config.urdf_path
+            if urdf_path is None:
+                try:
+                    urdf_path = get_urdf_path(self._config.arm_variant)
+                except (FileNotFoundError, ValueError):
+                    urdf_path = None
 
             # Initialize dynamics components
             try:
                 self._gravity_comp = GravityCompensator.from_urdf(
-                    urdf_path=self._config.urdf_path,
+                    urdf_path=urdf_path,
                     gravity_scale=self._config.gravity_scale,
                     torque_limit=self._config.gravity_torque_limit,
                     torque_limit_ratio=self._config.gravity_torque_limit_ratio,
                     peak_torques=peak_torques,
                 )
                 self._momentum_observer = MomentumObserver.from_urdf(
-                    urdf_path=self._config.urdf_path,
+                    urdf_path=urdf_path,
                     gain=self._config.observer_gain,
                     gains=self._config.observer_gains,
                     coulomb_friction=self._config.coulomb_friction,

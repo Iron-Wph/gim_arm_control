@@ -12,6 +12,7 @@ make -j$(nproc)
 
 # Run the example (requires CAN hardware)
 ./basic_control --can can0 --variant gim_arm
+./basic_control --can can0 --variant gim_arm_xl
 ./basic_control --can can0 --variant gim_arm --gripper
 ./basic_control --can can0 --gripper --gripper-type single_side
 ```
@@ -60,7 +61,8 @@ arm.disable();
 
 ### Arm6Config Variants
 
-- `GIM_ARM`: GIM ARM6 robot arm (default)
+- `GIM_ARM`: GIM ARM6 robot arm (default) — DM4340 motors J1-3 (27Nm peak)
+- `GIM_ARM_XL`: GIM ARM6 XL robot arm — DM6248P motors J1-3 (97Nm peak), different axis signs and position limits
 
 ### Gripper Types
 
@@ -122,7 +124,7 @@ controller.stop()
 
 ### ControllerConfig Key Parameters
 
-- `arm_variant`: "gim_arm" (arm variant selection)
+- `arm_variant`: "gim_arm" or "gim_arm_xl" (arm variant selection)
 - `gripper_type`: "parallel", "single_side" (gripper type selection)
 - `feedforward_mode`: "gravity", "gravity,inertia", "gravity,coriolis", or "full"
 - `default_kp/kd`: PD gains for all modes (matches ROS2 hardware interface)
@@ -173,7 +175,10 @@ arm.disable()
 
 ```bash
 python examples/keyboard_control.py --can can0  # Full keyboard teleop with IK
+python examples/keyboard_control.py --can can0 --variant gim_arm_xl  # XL arm variant
 python examples/keyboard_control.py --can can0 --gripper-type single_side  # With single-side gripper
 python examples/gravity_compensation.py --can can0  # Compliant mode
+python examples/gravity_compensation.py --can can0 --variant gim_arm_xl  # XL arm variant
 python examples/basic_control.py --can can0  # Position hold
+python examples/basic_control.py --can can0 --variant gim_arm_xl  # XL arm variant
 ```

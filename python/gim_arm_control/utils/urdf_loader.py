@@ -7,25 +7,38 @@ from typing import Optional, Tuple
 import pinocchio as pin
 
 
-def get_default_urdf_path() -> str:
-    """
-    Get the default URDF path for the ARM6 robot.
+_VARIANT_URDF_MAP = {
+    "gim_arm": "gim_arm_6dof/gim_arm_6dof.urdf",
+    "gim_arm_xl": "gim_arm_xl_6dof/gim_arm_xl_6dof.urdf",
+}
 
-    Searches for the URDF in the following locations:
-    1. Relative to this package: ../../assets/gim_arm_6dof/gim_arm_6dof.urdf
-    2. Installed location: /usr/local/share/gim_arm_control/assets/gim_arm_6dof/gim_arm_6dof.urdf
-    3. Environment variable: GIM_ARM_URDF_PATH
+
+def get_urdf_path(variant: str = "gim_arm") -> str:
+    """
+    Get the URDF path for a given arm variant.
+
+    Args:
+        variant: Arm variant string ("gim_arm" or "gim_arm_xl").
 
     Returns:
         Path to the URDF file.
 
     Raises:
         FileNotFoundError: If the URDF cannot be found.
+        ValueError: If the variant is unknown.
     """
-    # Check environment variable first
+    # Check environment variable first (overrides everything)
     env_path = os.environ.get("GIM_ARM_URDF_PATH")
     if env_path and os.path.isfile(env_path):
         return env_path
+
+    variant_lower = variant.lower()
+    urdf_rel = _VARIANT_URDF_MAP.get(variant_lower)
+    if urdf_rel is None:
+        raise ValueError(
+            f"Unknown arm variant '{variant}'. "
+            f"Available variants: {list(_VARIANT_URDF_MAP.keys())}"
+        )
 
     # Get the directory containing this file
     this_dir = Path(__file__).parent
@@ -33,11 +46,11 @@ def get_default_urdf_path() -> str:
     # Search paths relative to the package
     search_paths = [
         # Relative to source tree (when installed in editable mode)
-        this_dir.parent.parent.parent / "assets" / "gim_arm_6dof" / "gim_arm_6dof.urdf",
+        this_dir.parent.parent.parent / "assets" / urdf_rel,
         # Installed location
-        Path("/usr/local/share/gim_arm_control/assets/gim_arm_6dof/gim_arm_6dof.urdf"),
+        Path(f"/usr/local/share/gim_arm_control/assets/{urdf_rel}"),
         # Common install prefix
-        Path("/usr/share/gim_arm_control/assets/gim_arm_6dof/gim_arm_6dof.urdf"),
+        Path(f"/usr/share/gim_arm_control/assets/{urdf_rel}"),
     ]
 
     for path in search_paths:
@@ -45,9 +58,24 @@ def get_default_urdf_path() -> str:
             return str(path.resolve())
 
     raise FileNotFoundError(
-        "Could not find gim_arm_6dof.urdf. "
+        f"Could not find URDF for variant '{variant}'. "
         "Set GIM_ARM_URDF_PATH environment variable or ensure the URDF is installed."
     )
+
+
+def get_default_urdf_path() -> str:
+    """
+    Get the default URDF path for the ARM6 robot (GIM_ARM variant).
+
+    This is a backwards-compatible wrapper around get_urdf_path().
+
+    Returns:
+        Path to the URDF file.
+
+    Raises:
+        FileNotFoundError: If the URDF cannot be found.
+    """
+    return get_urdf_path("gim_arm")
 
 
 def load_arm6_model(

@@ -58,7 +58,8 @@ public:
      * @brief Arm variant selection.
      */
     enum class Variant {
-        GIM_ARM,  ///< GIM ARM6 robot arm
+        GIM_ARM,     ///< GIM ARM6 robot arm
+        GIM_ARM_XL,  ///< GIM ARM6 XL robot arm (larger motors)
     };
 
     /**
@@ -85,17 +86,17 @@ public:
     double gripper_motor_open;
 
     Arm6Config() {
-        update_limits_for_variant();
+        update_config_for_variant();
         update_gripper_for_type();
     }
 
     explicit Arm6Config(Variant v) : variant(v) {
-        update_limits_for_variant();
+        update_config_for_variant();
         update_gripper_for_type();
     }
 
     Arm6Config(Variant v, GripperType gt) : variant(v), gripper_type(gt) {
-        update_limits_for_variant();
+        update_config_for_variant();
         update_gripper_for_type();
     }
 
@@ -121,25 +122,15 @@ public:
     }
 
     const std::vector<double>& get_peak_torques() const override {
-        static const std::vector<double> torques = {27.0, 27.0, 27.0, 7.0, 7.0, 7.0};
-        return torques;
+        return peak_torques_;
     }
 
     const std::vector<double>& get_axis_signs() const override {
-        static const std::vector<double> signs = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-        return signs;
+        return axis_signs_;
     }
 
     const std::vector<arm6::damiao_motor::MotorType>& get_motor_types() const override {
-        static const std::vector<arm6::damiao_motor::MotorType> types = {
-            arm6::damiao_motor::MotorType::DM4340,
-            arm6::damiao_motor::MotorType::DM4340,
-            arm6::damiao_motor::MotorType::DM4340,
-            arm6::damiao_motor::MotorType::DM4310,
-            arm6::damiao_motor::MotorType::DM4310,
-            arm6::damiao_motor::MotorType::DM4310
-        };
-        return types;
+        return motor_types_;
     }
 
     const std::vector<uint32_t>& get_send_can_ids() const override {
@@ -168,7 +159,7 @@ public:
      */
     void set_variant(Variant v) {
         variant = v;
-        update_limits_for_variant();
+        update_config_for_variant();
     }
 
     /**
@@ -209,6 +200,9 @@ public:
 private:
     std::vector<double> position_min_limits_;
     std::vector<double> position_max_limits_;
+    std::vector<double> peak_torques_;
+    std::vector<double> axis_signs_;
+    std::vector<arm6::damiao_motor::MotorType> motor_types_;
 
     void update_gripper_for_type() {
         switch (gripper_type) {
@@ -228,10 +222,34 @@ private:
         }
     }
 
-    void update_limits_for_variant() {
+    void update_config_for_variant() {
         switch (variant) {
+            case Variant::GIM_ARM_XL:
+                motor_types_ = {
+                    arm6::damiao_motor::MotorType::DM6248P,
+                    arm6::damiao_motor::MotorType::DM6248P,
+                    arm6::damiao_motor::MotorType::DM6248P,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310
+                };
+                peak_torques_ = {97.0, 97.0, 97.0, 7.0, 7.0, 7.0};
+                axis_signs_ = {1.0, 1.0, -1.0, -1.0, -1.0, 1.0};
+                position_min_limits_ = {-1.4, -3.0, 0.0, -1.5, -1.5, -1.88};
+                position_max_limits_ = {1.4, 0.0, 3.0, 1.5, 1.5, 1.90};
+                break;
             case Variant::GIM_ARM:
             default:
+                motor_types_ = {
+                    arm6::damiao_motor::MotorType::DM4340,
+                    arm6::damiao_motor::MotorType::DM4340,
+                    arm6::damiao_motor::MotorType::DM4340,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310
+                };
+                peak_torques_ = {27.0, 27.0, 27.0, 7.0, 7.0, 7.0};
+                axis_signs_ = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
                 position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
                 position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
                 break;
