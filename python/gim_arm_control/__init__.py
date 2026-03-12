@@ -44,7 +44,7 @@ from ._gim_arm_control_ext import (
 )
 
 from .dynamics import GravityCompensator, MomentumObserver
-from .utils import get_default_urdf_path, load_arm6_model
+from .utils import ButterworthFilter, get_default_urdf_path, load_arm6_model
 from .controller import GimArmController, ControllerConfig, ControlMode, ArmReading
 from .constants import (
     ARM6_PEAK_TORQUES,
@@ -111,6 +111,7 @@ __all__ = [
     "GravityCompensator",
     "MomentumObserver",
     # Utils
+    "ButterworthFilter",
     "get_default_urdf_path",
     "load_arm6_model",
     # Constants
