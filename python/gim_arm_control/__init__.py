@@ -7,7 +7,7 @@ observer using Pinocchio.
 
 Example usage:
     >>> import gim_arm_control as gim
-    >>> config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+    >>> config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
     >>> config.can_interface = "can0"
     >>> arm = gim.HardwareInterface(config)
     >>> arm.initialize()
@@ -69,7 +69,7 @@ def HardwareInterface(config):
         HardwareInterface instance.
 
     Example:
-        >>> config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+        >>> config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
         >>> config.can_interface = "can0"
         >>> arm = gim.HardwareInterface(config)
     """

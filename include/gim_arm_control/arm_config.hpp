@@ -55,12 +55,10 @@ struct ArmConfigBase {
 class Arm6Config : public ArmConfigBase {
 public:
     /**
-     * @brief Arm variant for bimanual setups.
+     * @brief Arm variant selection.
      */
     enum class Variant {
-        SINGLE,  ///< Single arm (uses left arm limits)
-        LEFT,    ///< Left arm in bimanual setup
-        RIGHT    ///< Right arm in bimanual setup
+        GIM_ARM,  ///< GIM ARM6 robot arm
     };
 
     /**
@@ -71,7 +69,7 @@ public:
         SINGLE_SIDE,  ///< Single-side gripper (different linkage)
     };
 
-    Variant variant = Variant::SINGLE;
+    Variant variant = Variant::GIM_ARM;
     GripperType gripper_type = GripperType::PARALLEL;
 
     // Gripper settings
@@ -232,12 +230,7 @@ private:
 
     void update_limits_for_variant() {
         switch (variant) {
-            case Variant::RIGHT:
-                position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
-                position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
-                break;
-            case Variant::SINGLE:
-            case Variant::LEFT:
+            case Variant::GIM_ARM:
             default:
                 position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
                 position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
@@ -260,12 +253,12 @@ inline std::unique_ptr<ArmConfigBase> create_arm_config(const std::string& type)
 
 /**
  * @brief Factory function to create ARM6 configuration with specific variant and gripper type.
- * @param variant Arm variant (SINGLE, LEFT, RIGHT)
+ * @param variant Arm variant (GIM_ARM)
  * @param gripper_type Gripper type (PARALLEL, SINGLE_SIDE)
  * @return Unique pointer to Arm6Config
  */
 inline std::unique_ptr<Arm6Config> create_arm6_config(
-    Arm6Config::Variant variant = Arm6Config::Variant::SINGLE,
+    Arm6Config::Variant variant = Arm6Config::Variant::GIM_ARM,
     Arm6Config::GripperType gripper_type = Arm6Config::GripperType::PARALLEL) {
     return std::make_unique<Arm6Config>(variant, gripper_type);
 }

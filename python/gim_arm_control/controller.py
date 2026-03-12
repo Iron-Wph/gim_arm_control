@@ -50,7 +50,7 @@ class ControlMode(Enum):
 class ControllerConfig:
     """Configuration for GimArmController."""
     can_interface: str = "can0"
-    arm_variant: str = "single"
+    arm_variant: str = "gim_arm"
     enable_gripper: bool = True
     gripper_type: str = "parallel"
     control_rate_hz: float = 500.0
@@ -151,9 +151,9 @@ class GimArmController:
         self._dof = 6
 
         # Map variant and gripper type strings to enums
-        variant_map = {"single": gim.Arm6Variant.SINGLE, "left": gim.Arm6Variant.LEFT, "right": gim.Arm6Variant.RIGHT}
+        variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM}
         gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
-        arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.SINGLE)
+        arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
         gripper_type_enum = gripper_type_map.get(config.gripper_type.lower(), gim.GripperType.PARALLEL)
 
         # Create hardware configuration
@@ -244,9 +244,9 @@ class GimArmController:
                 return True
 
             # Create hardware interface (re-derive enums from config strings)
-            variant_map = {"single": gim.Arm6Variant.SINGLE, "left": gim.Arm6Variant.LEFT, "right": gim.Arm6Variant.RIGHT}
+            variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM}
             gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
-            arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.SINGLE)
+            arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
             gripper_type_enum = gripper_type_map.get(self._config.gripper_type.lower(), gim.GripperType.PARALLEL)
 
             arm_config = gim.create_arm6_config(arm_variant, gripper_type_enum)

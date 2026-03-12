@@ -92,7 +92,7 @@ def main():
     print("Press Ctrl+C to exit\n")
 
     # Create configuration
-    config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+    config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
     config.can_interface = args.can
     config.enable_gripper = args.gripper
     config.torque_limit_ratio = 0.8

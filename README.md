@@ -17,7 +17,7 @@ ROS-independent C++ and Python library for controlling 6-DOF robot arms via CAN 
 ```bash
 mkdir -p build && cd build
 cmake .. && make -j$(nproc)
-./basic_control --can can0 --variant single
+./basic_control --can can0 --variant gim_arm
 ```
 
 ### Python

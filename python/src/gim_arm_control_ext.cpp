@@ -38,10 +38,8 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .value("COMM_LOST", MotorErrorCode::COMM_LOST)
         .value("OVERLOAD", MotorErrorCode::OVERLOAD);
 
-    nb::enum_<Arm6Config::Variant>(m, "Arm6Variant", "Arm variant for bimanual setups")
-        .value("SINGLE", Arm6Config::Variant::SINGLE, "Single arm (uses left arm limits)")
-        .value("LEFT", Arm6Config::Variant::LEFT, "Left arm in bimanual setup")
-        .value("RIGHT", Arm6Config::Variant::RIGHT, "Right arm in bimanual setup");
+    nb::enum_<Arm6Config::Variant>(m, "Arm6Variant", "Arm variant selection")
+        .value("GIM_ARM", Arm6Config::Variant::GIM_ARM, "GIM ARM6 robot arm");
 
     nb::enum_<Arm6Config::GripperType>(m, "GripperType", "Gripper type for different mechanical linkages")
         .value("PARALLEL", Arm6Config::GripperType::PARALLEL, "Parallel jaw gripper (original)")
@@ -235,7 +233,7 @@ NB_MODULE(_gim_arm_control_ext, m) {
           "Create an arm configuration by type string (e.g., 'arm6')");
 
     m.def("create_arm6_config", &create_arm6_config,
-          "variant"_a = Arm6Config::Variant::SINGLE,
+          "variant"_a = Arm6Config::Variant::GIM_ARM,
           "gripper_type"_a = Arm6Config::GripperType::PARALLEL,
           "Create an ARM6 configuration with specific variant and gripper type");
 
