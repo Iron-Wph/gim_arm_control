@@ -126,6 +126,7 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .def_rw("torque_limit_ratio", &ArmConfigBase::torque_limit_ratio, "Torque limit as ratio of peak (0-1)")
         .def_rw("enforce_position_limits", &ArmConfigBase::enforce_position_limits, "Enforce position limits")
         .def_rw("gripper_max_speed", &ArmConfigBase::gripper_max_speed, "Max gripper speed in joint space rad/s (0 = unlimited)")
+        .def_rw("gripper_peak_torque", &ArmConfigBase::gripper_peak_torque, "Gripper peak torque in Nm (default: 7.0)")
         .def("get_dof", &ArmConfigBase::get_dof, "Get number of degrees of freedom")
         .def("get_arm_type", &ArmConfigBase::get_arm_type, "Get arm type string")
         .def("get_position_min_limits", [](const ArmConfigBase& self) {
@@ -148,7 +149,8 @@ NB_MODULE(_gim_arm_control_ext, m) {
         }, "Get axis sign conventions")
         .def("has_gripper", &ArmConfigBase::has_gripper, "Check if gripper is enabled")
         .def("get_gripper_kp", &ArmConfigBase::get_gripper_kp, "Get gripper Kp gain")
-        .def("get_gripper_kd", &ArmConfigBase::get_gripper_kd, "Get gripper Kd gain");
+        .def("get_gripper_kd", &ArmConfigBase::get_gripper_kd, "Get gripper Kd gain")
+        .def("get_gripper_peak_torque", &ArmConfigBase::get_gripper_peak_torque, "Get gripper peak torque in Nm");
 
     nb::class_<Arm6Config, ArmConfigBase>(m, "Arm6Config", "Configuration for the ARM6 6-DOF robot arm")
         .def(nb::init<>())

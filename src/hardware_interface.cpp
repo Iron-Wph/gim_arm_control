@@ -263,8 +263,23 @@ bool HardwareInterface::write() {
             double gripper_kp = config_->get_gripper_kp();
             double gripper_kd = config_->get_gripper_kd();
 
+            // Clamp gripper effort
+            double gripper_effort = command_.gripper->effort;
+            if (config_->torque_limit_ratio > 0.0) {
+                double gripper_limit = config_->torque_limit_ratio * config_->get_gripper_peak_torque();
+                if (gripper_effort > gripper_limit) {
+                    GIM_LOG_WARN("Gripper torque clamped: {:.3f} -> {:.3f} Nm (limit {:.3f})",
+                                 gripper_effort, gripper_limit, gripper_limit);
+                    gripper_effort = gripper_limit;
+                } else if (gripper_effort < -gripper_limit) {
+                    GIM_LOG_WARN("Gripper torque clamped: {:.3f} -> {:.3f} Nm (limit {:.3f})",
+                                 gripper_effort, -gripper_limit, gripper_limit);
+                    gripper_effort = -gripper_limit;
+                }
+            }
+
             gim_arm_->get_gripper().mit_control_all(
-                {{gripper_kp, gripper_kd, motor_cmd, 0, 0}}
+                {{gripper_kp, gripper_kd, motor_cmd, 0, gripper_effort}}
             );
         }
 

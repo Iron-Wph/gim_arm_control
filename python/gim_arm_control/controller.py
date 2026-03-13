@@ -31,6 +31,9 @@ from .constants import (
     DEFAULT_COULOMB_DEADBAND,
     DEFAULT_COULOMB_FRICTION,
     DEFAULT_VISCOUS_FRICTION,
+    GRIPPER_PEAK_TORQUE,
+    VARIANT_DEFAULT_KD,
+    VARIANT_DEFAULT_KP,
     VARIANT_PEAK_TORQUES,
 )
 from .utils.urdf_loader import get_urdf_path
@@ -68,8 +71,9 @@ class ControllerConfig:
     external_torque_scale: float = 1.0   # momentum_observer_external_scale
 
     # Default gains for all modes (matching ROS2 hardware interface)
-    default_kp: np.ndarray = field(default_factory=lambda: np.array([150.0, 250.0, 200.0, 40.75, 20.0, 10.0]))
-    default_kd: np.ndarray = field(default_factory=lambda: np.array([10.0, 25.0, 20.0, 2.5, 0.75, 0.5]))
+    # When None, auto-selected from VARIANT_DEFAULT_KP/KD based on arm_variant
+    default_kp: Optional[np.ndarray] = None
+    default_kd: Optional[np.ndarray] = None
 
     # Friction model parameters (matching ROS2)
     coulomb_friction: float = DEFAULT_COULOMB_FRICTION
@@ -89,8 +93,9 @@ class ControllerConfig:
     gravity_torque_limit_ratio: float = 0.8              # Ratio of peak for gravity comp
     peak_torques: Optional[np.ndarray] = None            # Per-joint peak torques
 
-    # Gripper speed limit
+    # Gripper limits
     gripper_max_speed: float = 0.5  # rad/s in joint space, 0 = no limit
+    gripper_peak_torque: float = GRIPPER_PEAK_TORQUE  # Nm, for torque clamping
 
     # Feedforward mode (matching ROS2)
     feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
@@ -98,6 +103,12 @@ class ControllerConfig:
 
     # Debug options
     enable_motor_debug_log: bool = False
+
+    def __post_init__(self):
+        if self.default_kp is None:
+            self.default_kp = VARIANT_DEFAULT_KP[self.arm_variant].copy()
+        if self.default_kd is None:
+            self.default_kd = VARIANT_DEFAULT_KD[self.arm_variant].copy()
 
 
 @dataclass
@@ -164,6 +175,7 @@ class GimArmController:
         self._arm_config.enable_gripper = config.enable_gripper
         self._arm_config.torque_limit_ratio = config.torque_limit_ratio
         self._arm_config.gripper_max_speed = config.gripper_max_speed
+        self._arm_config.gripper_peak_torque = config.gripper_peak_torque
 
         # Store gripper positions from config
         self._gripper_joint_open = self._arm_config.gripper_joint_open
@@ -256,6 +268,7 @@ class GimArmController:
             arm_config.enable_gripper = self._config.enable_gripper
             arm_config.torque_limit_ratio = self._config.torque_limit_ratio
             arm_config.gripper_max_speed = self._config.gripper_max_speed
+            arm_config.gripper_peak_torque = self._config.gripper_peak_torque
 
             # Update stored gripper positions
             self._gripper_joint_open = arm_config.gripper_joint_open

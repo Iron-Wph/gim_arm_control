@@ -18,6 +18,21 @@ VARIANT_PEAK_TORQUES = {
     "gim_arm_xl": ARM6_XL_PEAK_TORQUES,
 }
 
+# Gripper peak torque (Nm) - DM4310 motor
+GRIPPER_PEAK_TORQUE = 1.0
+
+# Default PD gains for ARM6 joints
+ARM6_DEFAULT_KP = np.array([150.0, 250.0, 200.0, 40.75, 20.0, 10.0])
+ARM6_DEFAULT_KD = np.array([10.0, 25.0, 20.0, 2.5, 0.75, 0.5])
+
+# Default PD gains for ARM6 XL joints
+ARM6_XL_DEFAULT_KP = np.array([150.0, 250.0, 200.0, 40.75, 20.0, 10.0])
+ARM6_XL_DEFAULT_KD = np.array([10.0, 25.0, 20.0, 2.5, 0.75, 0.5])
+
+# Variant-to-default-gains mapping
+VARIANT_DEFAULT_KP = {"gim_arm": ARM6_DEFAULT_KP, "gim_arm_xl": ARM6_XL_DEFAULT_KP}
+VARIANT_DEFAULT_KD = {"gim_arm": ARM6_DEFAULT_KD, "gim_arm_xl": ARM6_XL_DEFAULT_KD}
+
 # Default friction parameters
 DEFAULT_COULOMB_FRICTION = 0.05
 DEFAULT_VISCOUS_FRICTION = 0.01

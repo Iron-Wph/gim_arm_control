@@ -22,6 +22,7 @@ struct ArmConfigBase {
     double torque_limit_ratio = 0.8;
     bool enforce_position_limits = true;
     double gripper_max_speed = 0.0;  // rad/s in joint space, 0 = no limit
+    double gripper_peak_torque = 7.0;  // Nm, for torque clamping
 
     virtual ~ArmConfigBase() = default;
 
@@ -47,6 +48,7 @@ struct ArmConfigBase {
     }
     virtual double get_gripper_kp() const { return 5.0; }
     virtual double get_gripper_kd() const { return 0.1; }
+    virtual double get_gripper_peak_torque() const { return gripper_peak_torque; }
 };
 
 /**
@@ -152,6 +154,7 @@ public:
     }
     double get_gripper_kp() const override { return 5.0; }
     double get_gripper_kd() const override { return 0.1; }
+    double get_gripper_peak_torque() const override { return gripper_peak_torque; }
 
     /**
      * @brief Set the arm variant and update limits accordingly.
@@ -234,7 +237,7 @@ private:
                     arm6::damiao_motor::MotorType::DM4310
                 };
                 peak_torques_ = {97.0, 97.0, 97.0, 7.0, 7.0, 7.0};
-                axis_signs_ = {1.0, 1.0, -1.0, -1.0, -1.0, 1.0};
+                axis_signs_ = {1.0, 1.0, -1.0, -1.0, -1.0, -1.0};
                 position_min_limits_ = {-1.4, -3.0, 0.0, -1.5, -1.5, -1.88};
                 position_max_limits_ = {1.4, 0.0, 3.0, 1.5, 1.5, 1.90};
                 break;
