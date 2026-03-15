@@ -11,8 +11,9 @@ cmake ..
 make -j$(nproc)
 
 # Run the example (requires CAN hardware)
-./basic_control --can can0 --variant single
-./basic_control --can can0 --variant left --gripper
+./basic_control --can can0 --variant gim_arm
+./basic_control --can can0 --variant gim_arm_xl
+./basic_control --can can0 --variant gim_arm --gripper
 ./basic_control --can can0 --gripper --gripper-type single_side
 ```
 
@@ -60,8 +61,8 @@ arm.disable();
 
 ### Arm6Config Variants
 
-- `SINGLE`: Default single arm (uses left arm limits)
-- `LEFT`/`RIGHT`: For bimanual setups with different position limits
+- `GIM_ARM`: GIM ARM6 robot arm (default) — DM4340 motors J1-3 (27Nm peak)
+- `GIM_ARM_XL`: GIM ARM6 XL robot arm — DM6248P motors J1-3 (97Nm peak), different axis signs and position limits
 
 ### Gripper Types
 
@@ -123,7 +124,7 @@ controller.stop()
 
 ### ControllerConfig Key Parameters
 
-- `arm_variant`: "single", "left", "right" (arm variant selection)
+- `arm_variant`: "gim_arm" or "gim_arm_xl" (arm variant selection)
 - `gripper_type`: "parallel", "single_side" (gripper type selection)
 - `feedforward_mode`: "gravity", "gravity,inertia", "gravity,coriolis", or "full"
 - `default_kp/kd`: PD gains for all modes (matches ROS2 hardware interface)
@@ -152,7 +153,7 @@ Direct access to C++ bindings (same pattern as C++):
 ```python
 import gim_arm_control as gim
 
-config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
 config.can_interface = "can0"
 arm = gim.HardwareInterface(config)
 
@@ -174,7 +175,10 @@ arm.disable()
 
 ```bash
 python examples/keyboard_control.py --can can0  # Full keyboard teleop with IK
+python examples/keyboard_control.py --can can0 --variant gim_arm_xl  # XL arm variant
 python examples/keyboard_control.py --can can0 --gripper-type single_side  # With single-side gripper
 python examples/gravity_compensation.py --can can0  # Compliant mode
+python examples/gravity_compensation.py --can can0 --variant gim_arm_xl  # XL arm variant
 python examples/basic_control.py --can can0  # Position hold
+python examples/basic_control.py --can can0 --variant gim_arm_xl  # XL arm variant
 ```

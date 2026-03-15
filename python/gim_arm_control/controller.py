@@ -31,7 +31,12 @@ from .constants import (
     DEFAULT_COULOMB_DEADBAND,
     DEFAULT_COULOMB_FRICTION,
     DEFAULT_VISCOUS_FRICTION,
+    GRIPPER_PEAK_TORQUE,
+    VARIANT_DEFAULT_KD,
+    VARIANT_DEFAULT_KP,
+    VARIANT_PEAK_TORQUES,
 )
+from .utils.urdf_loader import get_urdf_path
 from .dynamics import GravityCompensator, MomentumObserver
 
 logger = logging.getLogger(__name__)
@@ -50,7 +55,7 @@ class ControlMode(Enum):
 class ControllerConfig:
     """Configuration for GimArmController."""
     can_interface: str = "can0"
-    arm_variant: str = "single"
+    arm_variant: str = "gim_arm"
     enable_gripper: bool = True
     gripper_type: str = "parallel"
     control_rate_hz: float = 500.0
@@ -66,8 +71,9 @@ class ControllerConfig:
     external_torque_scale: float = 1.0   # momentum_observer_external_scale
 
     # Default gains for all modes (matching ROS2 hardware interface)
-    default_kp: np.ndarray = field(default_factory=lambda: np.array([150.0, 250.0, 250.0, 40.75, 20.0, 10.0]))
-    default_kd: np.ndarray = field(default_factory=lambda: np.array([10.0, 30.0, 30.0, 2.5, 0.75, 0.5]))
+    # When None, auto-selected from VARIANT_DEFAULT_KP/KD based on arm_variant
+    default_kp: Optional[np.ndarray] = None
+    default_kd: Optional[np.ndarray] = None
 
     # Friction model parameters (matching ROS2)
     coulomb_friction: float = DEFAULT_COULOMB_FRICTION
@@ -87,8 +93,10 @@ class ControllerConfig:
     gravity_torque_limit_ratio: float = 0.8              # Ratio of peak for gravity comp
     peak_torques: Optional[np.ndarray] = None            # Per-joint peak torques
 
-    # Speed limits
+    # Gripper limits
     gripper_max_speed: float = 0.5  # rad/s in joint space, 0 = no limit
+    gripper_peak_torque: float = GRIPPER_PEAK_TORQUE  # Nm, for torque clamping
+    # Joint Speed limits
     joint_max_speed: Optional[np.ndarray] = field(default_factory=lambda: np.array([4.0, 3.0, 3.0, 3.0, 3.0, 3.0]))  # rad/s per joint, None = no limit
 
     # Feedforward mode (matching ROS2)
@@ -97,6 +105,12 @@ class ControllerConfig:
 
     # Debug options
     enable_motor_debug_log: bool = False
+
+    def __post_init__(self):
+        if self.default_kp is None:
+            self.default_kp = VARIANT_DEFAULT_KP[self.arm_variant].copy()
+        if self.default_kd is None:
+            self.default_kd = VARIANT_DEFAULT_KD[self.arm_variant].copy()
 
 
 @dataclass
@@ -152,9 +166,9 @@ class GimArmController:
         self._dof = 6
 
         # Map variant and gripper type strings to enums
-        variant_map = {"single": gim.Arm6Variant.SINGLE, "left": gim.Arm6Variant.LEFT, "right": gim.Arm6Variant.RIGHT}
+        variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
         gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
-        arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.SINGLE)
+        arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
         gripper_type_enum = gripper_type_map.get(config.gripper_type.lower(), gim.GripperType.PARALLEL)
 
         # Create hardware configuration
@@ -163,6 +177,7 @@ class GimArmController:
         self._arm_config.enable_gripper = config.enable_gripper
         self._arm_config.torque_limit_ratio = config.torque_limit_ratio
         self._arm_config.gripper_max_speed = config.gripper_max_speed
+        self._arm_config.gripper_peak_torque = config.gripper_peak_torque
         if config.joint_max_speed is not None:
             self._arm_config.joint_max_speed = list(config.joint_max_speed)
 
@@ -247,9 +262,9 @@ class GimArmController:
                 return True
 
             # Create hardware interface (re-derive enums from config strings)
-            variant_map = {"single": gim.Arm6Variant.SINGLE, "left": gim.Arm6Variant.LEFT, "right": gim.Arm6Variant.RIGHT}
+            variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
             gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
-            arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.SINGLE)
+            arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
             gripper_type_enum = gripper_type_map.get(self._config.gripper_type.lower(), gim.GripperType.PARALLEL)
 
             arm_config = gim.create_arm6_config(arm_variant, gripper_type_enum)
@@ -257,6 +272,7 @@ class GimArmController:
             arm_config.enable_gripper = self._config.enable_gripper
             arm_config.torque_limit_ratio = self._config.torque_limit_ratio
             arm_config.gripper_max_speed = self._config.gripper_max_speed
+            arm_config.gripper_peak_torque = self._config.gripper_peak_torque
             if self._config.joint_max_speed is not None:
                 arm_config.joint_max_speed = list(self._config.joint_max_speed)
 
@@ -278,22 +294,31 @@ class GimArmController:
 
             self._dof = self._hw.get_dof()
 
-            # Get peak torques (use config or default)
+            # Get peak torques (use config or variant default)
             peak_torques = self._config.peak_torques
             if peak_torques is None:
-                peak_torques = ARM6_PEAK_TORQUES[:self._dof].copy()
+                variant_torques = VARIANT_PEAK_TORQUES.get(self._config.arm_variant.lower(), ARM6_PEAK_TORQUES)
+                peak_torques = variant_torques[:self._dof].copy()
+
+            # Auto-select URDF path based on variant if not specified
+            urdf_path = self._config.urdf_path
+            if urdf_path is None:
+                try:
+                    urdf_path = get_urdf_path(self._config.arm_variant)
+                except (FileNotFoundError, ValueError):
+                    urdf_path = None
 
             # Initialize dynamics components
             try:
                 self._gravity_comp = GravityCompensator.from_urdf(
-                    urdf_path=self._config.urdf_path,
+                    urdf_path=urdf_path,
                     gravity_scale=self._config.gravity_scale,
                     torque_limit=self._config.gravity_torque_limit,
                     torque_limit_ratio=self._config.gravity_torque_limit_ratio,
                     peak_torques=peak_torques,
                 )
                 self._momentum_observer = MomentumObserver.from_urdf(
-                    urdf_path=self._config.urdf_path,
+                    urdf_path=urdf_path,
                     gain=self._config.observer_gain,
                     gains=self._config.observer_gains,
                     coulomb_friction=self._config.coulomb_friction,

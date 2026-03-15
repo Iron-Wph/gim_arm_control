@@ -22,6 +22,7 @@ struct ArmConfigBase {
     double torque_limit_ratio = 0.8;
     bool enforce_position_limits = true;
     double gripper_max_speed = 0.0;  // rad/s in joint space, 0 = no limit
+    double gripper_peak_torque = 7.0;  // Nm, for torque clamping
     std::vector<double> joint_max_speed;  // rad/s per joint, empty = no limit, 0 per-element = no limit for that joint
 
     virtual ~ArmConfigBase() = default;
@@ -48,6 +49,7 @@ struct ArmConfigBase {
     }
     virtual double get_gripper_kp() const { return 5.0; }
     virtual double get_gripper_kd() const { return 0.1; }
+    virtual double get_gripper_peak_torque() const { return gripper_peak_torque; }
 };
 
 /**
@@ -56,12 +58,11 @@ struct ArmConfigBase {
 class Arm6Config : public ArmConfigBase {
 public:
     /**
-     * @brief Arm variant for bimanual setups.
+     * @brief Arm variant selection.
      */
     enum class Variant {
-        SINGLE,  ///< Single arm (uses left arm limits)
-        LEFT,    ///< Left arm in bimanual setup
-        RIGHT    ///< Right arm in bimanual setup
+        GIM_ARM,     ///< GIM ARM6 robot arm
+        GIM_ARM_XL,  ///< GIM ARM6 XL robot arm (larger motors)
     };
 
     /**
@@ -72,7 +73,7 @@ public:
         SINGLE_SIDE,  ///< Single-side gripper (different linkage)
     };
 
-    Variant variant = Variant::SINGLE;
+    Variant variant = Variant::GIM_ARM;
     GripperType gripper_type = GripperType::PARALLEL;
 
     // Gripper settings
@@ -88,17 +89,17 @@ public:
     double gripper_motor_open;
 
     Arm6Config() {
-        update_limits_for_variant();
+        update_config_for_variant();
         update_gripper_for_type();
     }
 
     explicit Arm6Config(Variant v) : variant(v) {
-        update_limits_for_variant();
+        update_config_for_variant();
         update_gripper_for_type();
     }
 
     Arm6Config(Variant v, GripperType gt) : variant(v), gripper_type(gt) {
-        update_limits_for_variant();
+        update_config_for_variant();
         update_gripper_for_type();
     }
 
@@ -124,25 +125,15 @@ public:
     }
 
     const std::vector<double>& get_peak_torques() const override {
-        static const std::vector<double> torques = {27.0, 27.0, 27.0, 7.0, 7.0, 7.0};
-        return torques;
+        return peak_torques_;
     }
 
     const std::vector<double>& get_axis_signs() const override {
-        static const std::vector<double> signs = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-        return signs;
+        return axis_signs_;
     }
 
     const std::vector<arm6::damiao_motor::MotorType>& get_motor_types() const override {
-        static const std::vector<arm6::damiao_motor::MotorType> types = {
-            arm6::damiao_motor::MotorType::DM4340,
-            arm6::damiao_motor::MotorType::DM4340,
-            arm6::damiao_motor::MotorType::DM4340,
-            arm6::damiao_motor::MotorType::DM4310,
-            arm6::damiao_motor::MotorType::DM4310,
-            arm6::damiao_motor::MotorType::DM4310
-        };
-        return types;
+        return motor_types_;
     }
 
     const std::vector<uint32_t>& get_send_can_ids() const override {
@@ -164,6 +155,7 @@ public:
     }
     double get_gripper_kp() const override { return 2.5; }
     double get_gripper_kd() const override { return 0.1; }
+    double get_gripper_peak_torque() const override { return gripper_peak_torque; }
 
     /**
      * @brief Set the arm variant and update limits accordingly.
@@ -171,7 +163,7 @@ public:
      */
     void set_variant(Variant v) {
         variant = v;
-        update_limits_for_variant();
+        update_config_for_variant();
     }
 
     /**
@@ -212,6 +204,9 @@ public:
 private:
     std::vector<double> position_min_limits_;
     std::vector<double> position_max_limits_;
+    std::vector<double> peak_torques_;
+    std::vector<double> axis_signs_;
+    std::vector<arm6::damiao_motor::MotorType> motor_types_;
 
     void update_gripper_for_type() {
         switch (gripper_type) {
@@ -231,15 +226,34 @@ private:
         }
     }
 
-    void update_limits_for_variant() {
+    void update_config_for_variant() {
         switch (variant) {
-            case Variant::RIGHT:
-                position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
-                position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
+            case Variant::GIM_ARM_XL:
+                motor_types_ = {
+                    arm6::damiao_motor::MotorType::DM6248P,
+                    arm6::damiao_motor::MotorType::DM6248P,
+                    arm6::damiao_motor::MotorType::DM6248P,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310
+                };
+                peak_torques_ = {97.0, 97.0, 97.0, 7.0, 7.0, 7.0};
+                axis_signs_ = {1.0, 1.0, -1.0, -1.0, -1.0, -1.0};
+                position_min_limits_ = {-1.4, -3.0, 0.0, -1.5, -1.5, -1.88};
+                position_max_limits_ = {1.4, 0.0, 3.0, 1.5, 1.5, 1.90};
                 break;
-            case Variant::SINGLE:
-            case Variant::LEFT:
+            case Variant::GIM_ARM:
             default:
+                motor_types_ = {
+                    arm6::damiao_motor::MotorType::DM4340,
+                    arm6::damiao_motor::MotorType::DM4340,
+                    arm6::damiao_motor::MotorType::DM4340,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310,
+                    arm6::damiao_motor::MotorType::DM4310
+                };
+                peak_torques_ = {27.0, 27.0, 27.0, 7.0, 7.0, 7.0};
+                axis_signs_ = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
                 position_min_limits_ = {-2.8, -3.14, -4.0, -1.4, -1.4, -1.8};
                 position_max_limits_ = {2.8, 0.0, 0.0, 1.4, 1.4, 1.8};
                 break;
@@ -261,12 +275,12 @@ inline std::unique_ptr<ArmConfigBase> create_arm_config(const std::string& type)
 
 /**
  * @brief Factory function to create ARM6 configuration with specific variant and gripper type.
- * @param variant Arm variant (SINGLE, LEFT, RIGHT)
+ * @param variant Arm variant (GIM_ARM)
  * @param gripper_type Gripper type (PARALLEL, SINGLE_SIDE)
  * @return Unique pointer to Arm6Config
  */
 inline std::unique_ptr<Arm6Config> create_arm6_config(
-    Arm6Config::Variant variant = Arm6Config::Variant::SINGLE,
+    Arm6Config::Variant variant = Arm6Config::Variant::GIM_ARM,
     Arm6Config::GripperType gripper_type = Arm6Config::GripperType::PARALLEL) {
     return std::make_unique<Arm6Config>(variant, gripper_type);
 }

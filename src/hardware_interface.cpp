@@ -267,10 +267,40 @@ bool HardwareInterface::write() {
 
             double gripper_kp = config_->get_gripper_kp();
             double gripper_kd = config_->get_gripper_kd();
+            double gripper_effort = command_.gripper->effort;
 
-            gim_arm_->get_gripper().mit_control_all(
-                {{gripper_kp, gripper_kd, motor_cmd, 0, 0}}
-            );
+            // Host-side PD with torque clamping
+            // We compute the PD torque here (instead of on the motor) so we can
+            // clamp the total torque at every write cycle. Sending kp=0, kd=0
+            // to the motor ensures it only applies our clamped effort.
+            const auto& gripper_motors = gim_arm_->get_gripper().get_motors();
+            if (!gripper_motors.empty()) {
+                double motor_pos = gripper_motors[0].get_position();
+                double motor_vel = gripper_motors[0].get_velocity();
+
+                double tau = gripper_kp * (motor_cmd - motor_pos)
+                           + gripper_kd * (0.0 - motor_vel)
+                           + gripper_effort;
+
+                // Clamp total gripper torque
+                if (config_->torque_limit_ratio > 0.0) {
+                    double gripper_limit = config_->torque_limit_ratio * config_->get_gripper_peak_torque();
+                    if (std::abs(tau) > gripper_limit) {
+                        GIM_LOG_DEBUG("Gripper torque limited: {:.3f} -> {:.3f} Nm (limit {:.3f})",
+                                     tau, std::copysign(gripper_limit, tau), gripper_limit);
+                        tau = std::copysign(gripper_limit, tau);
+                    }
+                }
+
+                gim_arm_->get_gripper().mit_control_all(
+                    {{0, 0, motor_cmd, 0, tau}}
+                );
+            } else {
+                // Fallback: no motor state available, use motor-side PD
+                gim_arm_->get_gripper().mit_control_all(
+                    {{gripper_kp, gripper_kd, motor_cmd, 0, gripper_effort}}
+                );
+            }
         }
 
         return true;

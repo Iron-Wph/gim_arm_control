@@ -40,13 +40,13 @@ pip install -e ".[examples,pin270]"   # examples + numpy 1.x compat
 import gim_arm_control as gim
 import numpy as np
 
-# Create configuration (default: SINGLE arm, PARALLEL gripper)
-config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+# Create configuration (default: GIM_ARM variant, PARALLEL gripper)
+config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
 print(f"DOF: {config.get_dof()}")
 print(f"Position limits: {config.get_position_min_limits()}")
 
 # Create configuration with a different gripper type
-config = gim.create_arm6_config(gim.Arm6Variant.SINGLE, gim.GripperType.SINGLE_SIDE)
+config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM, gim.GripperType.SINGLE_SIDE)
 print(f"Gripper open position: {config.gripper_joint_open}")
 
 # Create command
@@ -86,7 +86,7 @@ import time
 gim.init_logging("info")
 
 # Create configuration
-config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
 config.can_interface = "can0"
 
 # Create hardware interface
@@ -166,7 +166,7 @@ finally:
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `can_interface` | "can0" | CAN interface name |
-| `arm_variant` | "single" | Arm variant: "single", "left", "right" |
+| `arm_variant` | "gim_arm" | Arm variant: "gim_arm" |
 | `enable_gripper` | True | Enable gripper control |
 | `gripper_type` | "parallel" | Gripper type: "parallel", "single_side" |
 | `control_rate_hz` | 500.0 | Control loop frequency |
@@ -250,7 +250,7 @@ finally:
 ### Enums
 
 - `MotorErrorCode`: Motor error codes (DISABLED, ENABLED, OVERVOLTAGE, etc.)
-- `Arm6Variant`: Arm variant (SINGLE, LEFT, RIGHT)
+- `Arm6Variant`: Arm variant (GIM_ARM)
 - `GripperType`: Gripper type (PARALLEL, SINGLE_SIDE)
 - `ControlMode`: Control modes (IDLE, GRAVITY_COMP, MOMENTUM_OBSERVER, POSITION, TORQUE)
 
@@ -310,7 +310,7 @@ python examples/gravity_compensation.py --can can0
 python examples/gravity_compensation.py --can can0 --collision-detect
 
 # Basic position hold (low-level HardwareInterface)
-python examples/basic_control.py --can can0 --variant single
+python examples/basic_control.py --can can0
 ```
 
 ## Environment Variables

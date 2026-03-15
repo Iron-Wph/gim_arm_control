@@ -445,6 +445,12 @@ def main():
         epilog=__doc__
     )
     parser.add_argument("-c", "--can", default="can0", help="CAN interface (default: can0)")
+    parser.add_argument(
+        "-v", "--variant",
+        choices=["gim_arm", "gim_arm_xl"],
+        default="gim_arm",
+        help="Arm variant (default: gim_arm)"
+    )
     parser.add_argument("--no-gripper", action="store_true", help="Disable gripper")
     parser.add_argument(
         "-m", "--mode",
@@ -481,6 +487,7 @@ def main():
     # Create configuration
     config = ControllerConfig(
         can_interface=args.can,
+        arm_variant=args.variant,
         enable_gripper=not args.no_gripper,
         gripper_type=args.gripper_type,
         # feedforward_mode="full",  # Enable g + M*ddq + C*dq for GRAVITY_COMP/MOMENTUM modes
@@ -503,9 +510,9 @@ def main():
     if args.urdf:
         urdf_path = args.urdf
     else:
-        # Use the default URDF from gim_arm_control
-        from gim_arm_control.utils.urdf_loader import get_default_urdf_path
-        urdf_path = get_default_urdf_path()
+        # Use variant-aware URDF from gim_arm_control
+        from gim_arm_control.utils.urdf_loader import get_urdf_path
+        urdf_path = get_urdf_path(args.variant)
 
     print(f"Loading Placo model from: {urdf_path}")
 

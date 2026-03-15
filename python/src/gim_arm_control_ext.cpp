@@ -38,10 +38,9 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .value("COMM_LOST", MotorErrorCode::COMM_LOST)
         .value("OVERLOAD", MotorErrorCode::OVERLOAD);
 
-    nb::enum_<Arm6Config::Variant>(m, "Arm6Variant", "Arm variant for bimanual setups")
-        .value("SINGLE", Arm6Config::Variant::SINGLE, "Single arm (uses left arm limits)")
-        .value("LEFT", Arm6Config::Variant::LEFT, "Left arm in bimanual setup")
-        .value("RIGHT", Arm6Config::Variant::RIGHT, "Right arm in bimanual setup");
+    nb::enum_<Arm6Config::Variant>(m, "Arm6Variant", "Arm variant selection")
+        .value("GIM_ARM", Arm6Config::Variant::GIM_ARM, "GIM ARM6 robot arm")
+        .value("GIM_ARM_XL", Arm6Config::Variant::GIM_ARM_XL, "GIM ARM6 XL robot arm (larger motors)");
 
     nb::enum_<Arm6Config::GripperType>(m, "GripperType", "Gripper type for different mechanical linkages")
         .value("PARALLEL", Arm6Config::GripperType::PARALLEL, "Parallel jaw gripper (original)")
@@ -127,6 +126,7 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .def_rw("torque_limit_ratio", &ArmConfigBase::torque_limit_ratio, "Torque limit as ratio of peak (0-1)")
         .def_rw("enforce_position_limits", &ArmConfigBase::enforce_position_limits, "Enforce position limits")
         .def_rw("gripper_max_speed", &ArmConfigBase::gripper_max_speed, "Max gripper speed in joint space rad/s (0 = unlimited)")
+        .def_rw("gripper_peak_torque", &ArmConfigBase::gripper_peak_torque, "Gripper peak torque in Nm (default: 7.0)")
         .def_prop_rw("joint_max_speed",
             [](const ArmConfigBase& self) { return std::vector<double>(self.joint_max_speed); },
             [](ArmConfigBase& self, std::vector<double> v) { self.joint_max_speed = std::move(v); },
@@ -153,7 +153,8 @@ NB_MODULE(_gim_arm_control_ext, m) {
         }, "Get axis sign conventions")
         .def("has_gripper", &ArmConfigBase::has_gripper, "Check if gripper is enabled")
         .def("get_gripper_kp", &ArmConfigBase::get_gripper_kp, "Get gripper Kp gain")
-        .def("get_gripper_kd", &ArmConfigBase::get_gripper_kd, "Get gripper Kd gain");
+        .def("get_gripper_kd", &ArmConfigBase::get_gripper_kd, "Get gripper Kd gain")
+        .def("get_gripper_peak_torque", &ArmConfigBase::get_gripper_peak_torque, "Get gripper peak torque in Nm");
 
     nb::class_<Arm6Config, ArmConfigBase>(m, "Arm6Config", "Configuration for the ARM6 6-DOF robot arm")
         .def(nb::init<>())
@@ -239,7 +240,7 @@ NB_MODULE(_gim_arm_control_ext, m) {
           "Create an arm configuration by type string (e.g., 'arm6')");
 
     m.def("create_arm6_config", &create_arm6_config,
-          "variant"_a = Arm6Config::Variant::SINGLE,
+          "variant"_a = Arm6Config::Variant::GIM_ARM,
           "gripper_type"_a = Arm6Config::GripperType::PARALLEL,
           "Create an ARM6 configuration with specific variant and gripper type");
 

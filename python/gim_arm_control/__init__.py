@@ -7,7 +7,7 @@ observer using Pinocchio.
 
 Example usage:
     >>> import gim_arm_control as gim
-    >>> config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+    >>> config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
     >>> config.can_interface = "can0"
     >>> arm = gim.HardwareInterface(config)
     >>> arm.initialize()
@@ -45,13 +45,23 @@ from ._gim_arm_control_ext import (
 
 from .dynamics import GravityCompensator, MomentumObserver
 from .utils import ButterworthFilter, get_default_urdf_path, load_arm6_model
+from .utils.urdf_loader import get_urdf_path
 from .controller import GimArmController, ControllerConfig, ControlMode, ArmReading
 from .constants import (
     ARM6_PEAK_TORQUES,
+    ARM6_XL_PEAK_TORQUES,
+    VARIANT_PEAK_TORQUES,
+    ARM6_DEFAULT_KP,
+    ARM6_DEFAULT_KD,
+    ARM6_XL_DEFAULT_KP,
+    ARM6_XL_DEFAULT_KD,
+    VARIANT_DEFAULT_KP,
+    VARIANT_DEFAULT_KD,
     DEFAULT_COULOMB_FRICTION,
     DEFAULT_VISCOUS_FRICTION,
     DEFAULT_COULOMB_DEADBAND,
     SINGLE_ARM6_JOINTS,
+    GRIPPER_PEAK_TORQUE,
 )
 
 
@@ -69,7 +79,7 @@ def HardwareInterface(config):
         HardwareInterface instance.
 
     Example:
-        >>> config = gim.create_arm6_config(gim.Arm6Variant.SINGLE)
+        >>> config = gim.create_arm6_config(gim.Arm6Variant.GIM_ARM)
         >>> config.can_interface = "can0"
         >>> arm = gim.HardwareInterface(config)
     """
@@ -113,11 +123,21 @@ __all__ = [
     # Utils
     "ButterworthFilter",
     "get_default_urdf_path",
+    "get_urdf_path",
     "load_arm6_model",
     # Constants
     "ARM6_PEAK_TORQUES",
+    "ARM6_XL_PEAK_TORQUES",
+    "VARIANT_PEAK_TORQUES",
+    "ARM6_DEFAULT_KP",
+    "ARM6_DEFAULT_KD",
+    "ARM6_XL_DEFAULT_KP",
+    "ARM6_XL_DEFAULT_KD",
+    "VARIANT_DEFAULT_KP",
+    "VARIANT_DEFAULT_KD",
     "DEFAULT_COULOMB_FRICTION",
     "DEFAULT_VISCOUS_FRICTION",
     "DEFAULT_COULOMB_DEADBAND",
     "SINGLE_ARM6_JOINTS",
+    "GRIPPER_PEAK_TORQUE",
 ]
