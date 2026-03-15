@@ -11,18 +11,25 @@ Python bindings for the GIM robot arm control library, with pure Python implemen
 - CMake >= 3.15
 - Pinocchio (`pip install pin`)
 
-### Install in editable mode (for development)
+### Install core library
 
 ```bash
 cd gim_arm_control/python
-pip install -e .
+pip install -e .          # editable mode (numpy + pinocchio latest)
+pip install .             # from source
 ```
 
-### Install from source
+### Install with numpy 1.x compatibility
 
 ```bash
-cd gim_arm_control/python
-pip install .
+pip install -e ".[pin270]"   # pins pinocchio 2.7.0 + numpy < 2
+```
+
+### Install with example dependencies
+
+```bash
+pip install -e ".[examples]"          # adds placo + pynput
+pip install -e ".[examples,pin270]"   # examples + numpy 1.x compat
 ```
 
 ## Quick Start
