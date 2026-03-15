@@ -14,6 +14,7 @@ HardwareInterface::HardwareInterface(std::unique_ptr<ArmConfigBase> config)
     state_.joints.resize(dof);
     state_.diagnostics.resize(dof);
     command_.joints.resize(dof);
+    last_joint_cmd_positions_.resize(dof, 0.0);
 
     if (config_->has_gripper()) {
         state_.gripper = JointState{};
@@ -109,8 +110,9 @@ bool HardwareInterface::enable(bool return_to_zero_flag) {
 
         enabled_ = true;
 
-        // Reset gripper speed limit so first write() seeds from command
+        // Reset speed limits so first write() seeds from command
         gripper_speed_limit_initialized_ = false;
+        joint_speed_limit_initialized_ = false;
 
         // Return to zero position if requested
         if (return_to_zero_flag) {
@@ -217,6 +219,9 @@ bool HardwareInterface::write() {
         if (config_->enforce_position_limits) {
             enforce_position_limits();
         }
+
+        // Enforce joint speed limits on command buffer
+        enforce_joint_speed_limits();
 
         // Build MIT control parameters
         const size_t dof = config_->get_dof();
@@ -445,6 +450,61 @@ double HardwareInterface::clamp_torque(size_t joint_index, double torque) {
 
     double limit = config_->torque_limit_ratio * peak_torques[joint_index];
     return std::max(-limit, std::min(limit, torque));
+}
+
+void HardwareInterface::enforce_joint_speed_limits() {
+    if (config_->joint_max_speed.empty()) {
+        return;  // Speed limiting disabled
+    }
+
+    auto now = std::chrono::steady_clock::now();
+    const size_t dof = config_->get_dof();
+
+    if (!joint_speed_limit_initialized_) {
+        for (size_t i = 0; i < dof; ++i) {
+            last_joint_cmd_positions_[i] = command_.joints[i].position;
+        }
+        last_joint_cmd_time_ = now;
+        joint_speed_limit_initialized_ = true;
+        return;
+    }
+
+    double dt = std::chrono::duration<double>(now - last_joint_cmd_time_).count();
+    if (dt <= 0.0) {
+        for (size_t i = 0; i < dof; ++i) {
+            command_.joints[i].position = last_joint_cmd_positions_[i];
+        }
+        return;
+    }
+
+    for (size_t i = 0; i < dof; ++i) {
+        double limit = (i < config_->joint_max_speed.size()) ? config_->joint_max_speed[i] : 0.0;
+        if (limit <= 0.0) {
+            last_joint_cmd_positions_[i] = command_.joints[i].position;
+            continue;  // No limit for this joint
+        }
+
+        double max_delta = limit * dt;
+        double requested = command_.joints[i].position;
+        double delta = requested - last_joint_cmd_positions_[i];
+        double clamped = requested;
+
+        if (delta > max_delta) {
+            clamped = last_joint_cmd_positions_[i] + max_delta;
+        } else if (delta < -max_delta) {
+            clamped = last_joint_cmd_positions_[i] - max_delta;
+        }
+
+        if (clamped != requested) {
+            GIM_LOG_DEBUG("Joint {} speed limited: {:.4f} -> {:.4f} (max_delta: {:.4f}, dt: {:.4f})",
+                         i + 1, requested, clamped, max_delta, dt);
+            command_.joints[i].position = clamped;
+        }
+
+        last_joint_cmd_positions_[i] = command_.joints[i].position;
+    }
+
+    last_joint_cmd_time_ = now;
 }
 
 void HardwareInterface::enforce_gripper_speed_limit(double& gripper_joint_position) {
