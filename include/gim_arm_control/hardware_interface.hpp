@@ -248,7 +248,13 @@ private:
     void enforce_torque_limits(std::vector<arm6::damiao_motor::MITParam>& params);
     double clamp_position(size_t joint_index, double position);
     double clamp_torque(size_t joint_index, double torque);
+    void enforce_joint_speed_limits();
     void enforce_gripper_speed_limit(double& gripper_joint_position);
+
+    // Joint speed limit tracking
+    std::vector<double> last_joint_cmd_positions_;
+    bool joint_speed_limit_initialized_ = false;
+    std::chrono::steady_clock::time_point last_joint_cmd_time_;
 
     // Gripper speed limit tracking
     double last_gripper_cmd_position_ = 0.0;

@@ -174,7 +174,7 @@
   <link name="arm6_link6">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.00840 -0.00002 -0.137"/>
-      <mass value="0.6418"/>
+      <mass value="0.7418"/>
       <inertia ixx="8.3799E-04" ixy="5.0101E-06" ixz="-1.1914E-04" iyy="8.7955E-04" iyz="-1.2487E-06" izz="7.9664E-04"/>
     </inertial>
     <visual>

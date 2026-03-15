@@ -127,6 +127,10 @@ NB_MODULE(_gim_arm_control_ext, m) {
         .def_rw("enforce_position_limits", &ArmConfigBase::enforce_position_limits, "Enforce position limits")
         .def_rw("gripper_max_speed", &ArmConfigBase::gripper_max_speed, "Max gripper speed in joint space rad/s (0 = unlimited)")
         .def_rw("gripper_peak_torque", &ArmConfigBase::gripper_peak_torque, "Gripper peak torque in Nm (default: 7.0)")
+        .def_prop_rw("joint_max_speed",
+            [](const ArmConfigBase& self) { return std::vector<double>(self.joint_max_speed); },
+            [](ArmConfigBase& self, std::vector<double> v) { self.joint_max_speed = std::move(v); },
+            "Max joint speed in rad/s per joint (empty = unlimited, 0 per-element = unlimited for that joint)")
         .def("get_dof", &ArmConfigBase::get_dof, "Get number of degrees of freedom")
         .def("get_arm_type", &ArmConfigBase::get_arm_type, "Get arm type string")
         .def("get_position_min_limits", [](const ArmConfigBase& self) {

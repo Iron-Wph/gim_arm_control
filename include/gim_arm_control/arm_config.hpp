@@ -23,6 +23,7 @@ struct ArmConfigBase {
     bool enforce_position_limits = true;
     double gripper_max_speed = 0.0;  // rad/s in joint space, 0 = no limit
     double gripper_peak_torque = 7.0;  // Nm, for torque clamping
+    std::vector<double> joint_max_speed;  // rad/s per joint, empty = no limit, 0 per-element = no limit for that joint
 
     virtual ~ArmConfigBase() = default;
 
@@ -152,7 +153,7 @@ public:
     arm6::damiao_motor::MotorType get_gripper_motor_type() const override {
         return arm6::damiao_motor::MotorType::DM4310;
     }
-    double get_gripper_kp() const override { return 5.0; }
+    double get_gripper_kp() const override { return 2.5; }
     double get_gripper_kd() const override { return 0.1; }
     double get_gripper_peak_torque() const override { return gripper_peak_torque; }
 
@@ -212,7 +213,7 @@ private:
             case GripperType::SINGLE_SIDE:
                 gripper_joint_closed = 0.0;
                 gripper_joint_open = -0.20;
-                gripper_motor_closed = 0.2;
+                gripper_motor_closed = 0.1;
                 gripper_motor_open = -1.55;
                 break;
             case GripperType::PARALLEL:
