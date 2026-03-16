@@ -102,9 +102,6 @@ def load_arm6_model(
     if not os.path.isfile(urdf_path):
         raise FileNotFoundError(f"URDF not found: {urdf_path}")
 
-    # Get the directory containing the URDF for mesh loading
-    urdf_dir = os.path.dirname(urdf_path)
-
     # Build the model
     model = pin.buildModelFromUrdf(urdf_path)
     data = model.createData()

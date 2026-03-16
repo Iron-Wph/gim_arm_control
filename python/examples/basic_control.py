@@ -31,21 +31,16 @@ def signal_handler(_signum, _frame):
 def main():
     parser = argparse.ArgumentParser(description="GIM Arm Control Basic Example")
     parser.add_argument(
-        "-c", "--can",
-        default="can0",
-        help="CAN interface (default: can0)"
+        "-c", "--can", default="can0", help="CAN interface (default: can0)"
     )
     parser.add_argument(
-        "-v", "--variant",
+        "-v",
+        "--variant",
         choices=["gim_arm", "gim_arm_xl"],
         default="gim_arm",
-        help="Arm variant (default: gim_arm)"
+        help="Arm variant (default: gim_arm)",
     )
-    parser.add_argument(
-        "-g", "--gripper",
-        action="store_true",
-        help="Enable gripper"
-    )
+    parser.add_argument("-g", "--gripper", action="store_true", help="Enable gripper")
     args = parser.parse_args()
 
     # Install signal handlers
@@ -56,7 +51,10 @@ def main():
     gim.init_logging("info")
 
     # Map variant string to enum
-    variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
+    variant_map = {
+        "gim_arm": gim.Arm6Variant.GIM_ARM,
+        "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL,
+    }
     variant_enum = variant_map[args.variant]
 
     print("=== GIM Arm Control Basic Example (Python) ===")
@@ -116,7 +114,9 @@ def main():
         if loop_count >= print_interval:
             loop_count = 0
 
-            positions = [f"{state.joints[i].position:.3f}" for i in range(arm.get_dof())]
+            positions = [
+                f"{state.joints[i].position:.3f}" for i in range(arm.get_dof())
+            ]
             print(f"Positions: [{', '.join(positions)}] rad")
 
             # Check for faults

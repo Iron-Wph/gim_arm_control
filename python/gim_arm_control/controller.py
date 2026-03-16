@@ -44,16 +44,18 @@ logger = logging.getLogger(__name__)
 
 class ControlMode(Enum):
     """Control modes for the arm controller."""
-    IDLE = auto()              # Hold position with high gains
-    GRAVITY_COMP = auto()      # Gravity feedforward + damping (free-floating)
-    MOMENTUM_OBSERVER = auto() # Gravity + external torque estimation
-    POSITION = auto()          # PD position control with gravity feedforward
-    TORQUE = auto()            # Direct torque command
+
+    IDLE = auto()  # Hold position with high gains
+    GRAVITY_COMP = auto()  # Gravity feedforward + damping (free-floating)
+    MOMENTUM_OBSERVER = auto()  # Gravity + external torque estimation
+    POSITION = auto()  # PD position control with gravity feedforward
+    TORQUE = auto()  # Direct torque command
 
 
 @dataclass
 class ControllerConfig:
     """Configuration for GimArmController."""
+
     can_interface: str = "can0"
     arm_variant: str = "gim_arm"
     enable_gripper: bool = True
@@ -66,9 +68,9 @@ class ControllerConfig:
     urdf_path: Optional[str] = None
 
     # Feedforward scales (matching ROS2 parameters)
-    inertia_scale: float = 1.0           # gravity_inertia_scale
-    coriolis_scale: float = 1.0          # gravity_coriolis_scale
-    external_torque_scale: float = 1.0   # momentum_observer_external_scale
+    inertia_scale: float = 1.0  # gravity_inertia_scale
+    coriolis_scale: float = 1.0  # gravity_coriolis_scale
+    external_torque_scale: float = 1.0  # momentum_observer_external_scale
 
     # Default gains for all modes (matching ROS2 hardware interface)
     # When None, auto-selected from VARIANT_DEFAULT_KP/KD based on arm_variant
@@ -81,27 +83,30 @@ class ControllerConfig:
     coulomb_deadband: float = DEFAULT_COULOMB_DEADBAND
 
     # Per-joint options for momentum observer (matching ROS2)
-    observer_gains: Optional[np.ndarray] = None          # Per-joint observer gains
-    coulomb_frictions: Optional[np.ndarray] = None       # Per-joint Coulomb friction
-    viscous_frictions: Optional[np.ndarray] = None       # Per-joint viscous friction
-    observe_mask: Optional[np.ndarray] = None            # Bool array: which joints to observe
-    joint_multipliers: Optional[np.ndarray] = None       # Output scale per joint
+    observer_gains: Optional[np.ndarray] = None  # Per-joint observer gains
+    coulomb_frictions: Optional[np.ndarray] = None  # Per-joint Coulomb friction
+    viscous_frictions: Optional[np.ndarray] = None  # Per-joint viscous friction
+    observe_mask: Optional[np.ndarray] = None  # Bool array: which joints to observe
+    joint_multipliers: Optional[np.ndarray] = None  # Output scale per joint
 
     # Torque limiting (matching ROS2)
-    torque_limit: float = 0.0                            # Absolute torque limit (0 = use ratio)
-    gravity_torque_limit: float = 0.0                    # Absolute limit for gravity comp
-    gravity_torque_limit_ratio: float = 0.8              # Ratio of peak for gravity comp
-    peak_torques: Optional[np.ndarray] = None            # Per-joint peak torques
+    torque_limit: float = 0.0  # Absolute torque limit (0 = use ratio)
+    gravity_torque_limit: float = 0.0  # Absolute limit for gravity comp
+    gravity_torque_limit_ratio: float = 0.8  # Ratio of peak for gravity comp
+    peak_torques: Optional[np.ndarray] = None  # Per-joint peak torques
 
     # Gripper limits
     gripper_max_speed: float = 0.5  # rad/s in joint space, 0 = no limit
     gripper_peak_torque: float = GRIPPER_PEAK_TORQUE  # Nm, for torque clamping
     # Joint Speed limits
-    joint_max_speed: Optional[np.ndarray] = field(default_factory=lambda: np.array([4.0, 3.0, 3.0, 3.0, 3.0, 3.0]))  # rad/s per joint, None = no limit
+    joint_max_speed: Optional[np.ndarray] = field(
+        default_factory=lambda: np.array([4.0, 3.0, 3.0, 3.0, 3.0, 3.0])
+    )  # rad/s per joint, None = no limit
 
     # Feedforward mode (matching ROS2)
-    feedforward_mode: str = "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
-
+    feedforward_mode: str = (
+        "gravity"  # "gravity", "gravity,inertia", "gravity,coriolis", "full"
+    )
 
     # Debug options
     enable_motor_debug_log: bool = False
@@ -116,11 +121,12 @@ class ControllerConfig:
 @dataclass
 class ArmReading:
     """Thread-safe snapshot of arm state."""
-    position: np.ndarray         # (6,) rad
-    velocity: np.ndarray         # (6,) rad/s
-    effort: np.ndarray           # (6,) Nm
+
+    position: np.ndarray  # (6,) rad
+    velocity: np.ndarray  # (6,) rad/s
+    effort: np.ndarray  # (6,) Nm
     external_torque: Optional[np.ndarray]  # (6,) Nm, None if observer not active
-    timestamp: float             # time.time() when reading was taken
+    timestamp: float  # time.time() when reading was taken
     has_fault: bool
     fault_joints: List[int]
     diagnostics: List[gim.MotorDiagnostics]
@@ -166,10 +172,20 @@ class GimArmController:
         self._dof = 6
 
         # Map variant and gripper type strings to enums
-        variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
-        gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
-        arm_variant = variant_map.get(config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
-        gripper_type_enum = gripper_type_map.get(config.gripper_type.lower(), gim.GripperType.PARALLEL)
+        variant_map = {
+            "gim_arm": gim.Arm6Variant.GIM_ARM,
+            "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL,
+        }
+        gripper_type_map = {
+            "parallel": gim.GripperType.PARALLEL,
+            "single_side": gim.GripperType.SINGLE_SIDE,
+        }
+        arm_variant = variant_map.get(
+            config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM
+        )
+        gripper_type_enum = gripper_type_map.get(
+            config.gripper_type.lower(), gim.GripperType.PARALLEL
+        )
 
         # Create hardware configuration
         self._arm_config = gim.create_arm6_config(arm_variant, gripper_type_enum)
@@ -193,7 +209,9 @@ class GimArmController:
         self._momentum_observer: Optional[MomentumObserver] = None
 
         # Parse feedforward mode once
-        self._ff_gravity, self._ff_inertia, self._ff_coriolis = self._parse_feedforward_mode()
+        self._ff_gravity, self._ff_inertia, self._ff_coriolis = (
+            self._parse_feedforward_mode()
+        )
 
         # Control state
         self._mode = ControlMode.IDLE
@@ -262,10 +280,20 @@ class GimArmController:
                 return True
 
             # Create hardware interface (re-derive enums from config strings)
-            variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
-            gripper_type_map = {"parallel": gim.GripperType.PARALLEL, "single_side": gim.GripperType.SINGLE_SIDE}
-            arm_variant = variant_map.get(self._config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM)
-            gripper_type_enum = gripper_type_map.get(self._config.gripper_type.lower(), gim.GripperType.PARALLEL)
+            variant_map = {
+                "gim_arm": gim.Arm6Variant.GIM_ARM,
+                "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL,
+            }
+            gripper_type_map = {
+                "parallel": gim.GripperType.PARALLEL,
+                "single_side": gim.GripperType.SINGLE_SIDE,
+            }
+            arm_variant = variant_map.get(
+                self._config.arm_variant.lower(), gim.Arm6Variant.GIM_ARM
+            )
+            gripper_type_enum = gripper_type_map.get(
+                self._config.gripper_type.lower(), gim.GripperType.PARALLEL
+            )
 
             arm_config = gim.create_arm6_config(arm_variant, gripper_type_enum)
             arm_config.can_interface = self._config.can_interface
@@ -297,8 +325,10 @@ class GimArmController:
             # Get peak torques (use config or variant default)
             peak_torques = self._config.peak_torques
             if peak_torques is None:
-                variant_torques = VARIANT_PEAK_TORQUES.get(self._config.arm_variant.lower(), ARM6_PEAK_TORQUES)
-                peak_torques = variant_torques[:self._dof].copy()
+                variant_torques = VARIANT_PEAK_TORQUES.get(
+                    self._config.arm_variant.lower(), ARM6_PEAK_TORQUES
+                )
+                peak_torques = variant_torques[: self._dof].copy()
 
             # Auto-select URDF path based on variant if not specified
             urdf_path = self._config.urdf_path
@@ -341,7 +371,13 @@ class GimArmController:
             # Read initial state and set hold position
             self._hw.read()
             state = self._hw.get_state()
-            self._hold_position = np.array([state.joints[i].position for i in range(self._dof)])
+            self._hold_position = np.array(
+                [state.joints[i].position for i in range(self._dof)]
+            )
+
+            # Initialize gripper position from hardware state
+            if self._config.enable_gripper and state.gripper is not None:
+                self._gripper_position = state.gripper.position
 
             # Initialize momentum observer
             if self._momentum_observer is not None:
@@ -445,8 +481,7 @@ class GimArmController:
                 self._prev_tau_ext = None
                 if self._momentum_observer is not None and self._reading is not None:
                     self._momentum_observer.reset(
-                        self._reading.position.copy(),
-                        self._reading.velocity.copy()
+                        self._reading.position.copy(), self._reading.velocity.copy()
                     )
 
     def get_mode(self) -> ControlMode:
@@ -599,7 +634,9 @@ class GimArmController:
             self._desired_dq = None
             self._desired_ddq = None
 
-    def get_gravity_torque(self, q: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+    def get_gravity_torque(
+        self, q: Optional[np.ndarray] = None
+    ) -> Optional[np.ndarray]:
         """
         Get gravity compensation torque.
 
@@ -646,8 +683,7 @@ class GimArmController:
         with self._lock:
             if self._momentum_observer is not None and self._reading is not None:
                 self._momentum_observer.reset(
-                    self._reading.position.copy(),
-                    self._reading.velocity.copy()
+                    self._reading.position.copy(), self._reading.velocity.copy()
                 )
 
     def get_dof(self) -> int:
@@ -777,7 +813,9 @@ class GimArmController:
             # Interpolate gripper if target specified, otherwise hold current
             if start_gripper is not None:
                 if gripper_target is not None:
-                    cmd.gripper.position = start_gripper + (gripper_target - start_gripper) * blend
+                    cmd.gripper.position = (
+                        start_gripper + (gripper_target - start_gripper) * blend
+                    )
                 else:
                     cmd.gripper.position = start_gripper
 
@@ -852,7 +890,10 @@ class GimArmController:
 
         # Update momentum observer every step
         tau_ext = None
-        if mode == ControlMode.MOMENTUM_OBSERVER and self._momentum_observer is not None:
+        if (
+            mode == ControlMode.MOMENTUM_OBSERVER
+            and self._momentum_observer is not None
+        ):
             self._cached_tau_ext = self._momentum_observer.update(
                 q, dq, tau_measured, dt
             )
@@ -901,9 +942,15 @@ class GimArmController:
                 self._last_fault_log_time = now
                 for i in range(self._dof):
                     if state.diagnostics[i].has_fault():
-                        logger.warning("Motor fault on joint %d: %s", i + 1, state.diagnostics[i].error_string())
+                        logger.warning(
+                            "Motor fault on joint %d: %s",
+                            i + 1,
+                            state.diagnostics[i].error_string(),
+                        )
                 if gripper_diag is not None and gripper_diag.has_fault():
-                    logger.warning("Motor fault on gripper: %s", gripper_diag.error_string())
+                    logger.warning(
+                        "Motor fault on gripper: %s", gripper_diag.error_string()
+                    )
 
         # Update reading cache
         reading = ArmReading(
@@ -913,7 +960,9 @@ class GimArmController:
             external_torque=tau_ext.copy() if tau_ext is not None else None,
             timestamp=time.time(),
             has_fault=has_fault,
-            fault_joints=[i for i in range(self._dof) if state.diagnostics[i].has_fault()],
+            fault_joints=[
+                i for i in range(self._dof) if state.diagnostics[i].has_fault()
+            ],
             diagnostics=list(state.diagnostics),
             gripper_position=gripper_pos,
             gripper_velocity=gripper_vel,
@@ -980,13 +1029,17 @@ class GimArmController:
 
             # Inertia term: use raw (unscaled) RNEA and gravity for clean isolation
             if self._ff_inertia and np.any(np.abs(ddq_dyn) > 1e-6):
-                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
+                raw_rnea = self._gravity_comp.compute_raw_rnea(
+                    q_dyn, np.zeros_like(dq_dyn), ddq_dyn
+                )
                 raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
                 tau_ff += self._config.inertia_scale * (raw_rnea - raw_gravity)
 
             # Coriolis term: same raw isolation pattern
             if self._ff_coriolis and np.any(np.abs(dq_dyn) > 1e-6):
-                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
+                raw_rnea = self._gravity_comp.compute_raw_rnea(
+                    q_dyn, dq_dyn, np.zeros_like(ddq_dyn)
+                )
                 raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
                 tau_ff += self._config.coriolis_scale * (raw_rnea - raw_gravity)
 
@@ -1050,12 +1103,16 @@ class GimArmController:
                 tau_ff += self._gravity_comp.compute_gravity_only(q_dyn)
 
             if self._ff_inertia and np.any(np.abs(ddq_dyn) > 1e-6):
-                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, np.zeros_like(dq_dyn), ddq_dyn)
+                raw_rnea = self._gravity_comp.compute_raw_rnea(
+                    q_dyn, np.zeros_like(dq_dyn), ddq_dyn
+                )
                 raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
                 tau_ff += self._config.inertia_scale * (raw_rnea - raw_gravity)
 
             if self._ff_coriolis and np.any(np.abs(dq_dyn) > 1e-6):
-                raw_rnea = self._gravity_comp.compute_raw_rnea(q_dyn, dq_dyn, np.zeros_like(ddq_dyn))
+                raw_rnea = self._gravity_comp.compute_raw_rnea(
+                    q_dyn, dq_dyn, np.zeros_like(ddq_dyn)
+                )
                 raw_gravity = self._gravity_comp.compute_raw_gravity(q_dyn)
                 tau_ff += self._config.coriolis_scale * (raw_rnea - raw_gravity)
 

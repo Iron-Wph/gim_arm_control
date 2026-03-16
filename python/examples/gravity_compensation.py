@@ -36,49 +36,44 @@ def signal_handler(_signum, _frame):
 def main():
     parser = argparse.ArgumentParser(description="GIM Arm Gravity Compensation Example")
     parser.add_argument(
-        "-c", "--can",
-        default="can0",
-        help="CAN interface (default: can0)"
+        "-c", "--can", default="can0", help="CAN interface (default: can0)"
     )
     parser.add_argument(
-        "-v", "--variant",
+        "-v",
+        "--variant",
         choices=["gim_arm", "gim_arm_xl"],
         default="gim_arm",
-        help="Arm variant (default: gim_arm)"
+        help="Arm variant (default: gim_arm)",
     )
-    parser.add_argument(
-        "-g", "--gripper",
-        action="store_true",
-        help="Enable gripper"
-    )
+    parser.add_argument("-g", "--gripper", action="store_true", help="Enable gripper")
     parser.add_argument(
         "--gravity-scale",
         type=float,
         default=1.0,
-        help="Scale factor for gravity compensation (default: 1.0)"
+        help="Scale factor for gravity compensation (default: 1.0)",
     )
     parser.add_argument(
         "--kp",
         type=float,
         default=0.0,
-        help="Position gain (default: 0.0 for pure gravity comp)"
+        help="Position gain (default: 0.0 for pure gravity comp)",
     )
     parser.add_argument(
         "--kd",
         type=float,
         default=0.5,
-        help="Damping gain (default: 0.5 for some damping)"
+        help="Damping gain (default: 0.5 for some damping)",
     )
     parser.add_argument(
         "--collision-detect",
         action="store_true",
-        help="Enable collision detection using momentum observer"
+        help="Enable collision detection using momentum observer",
     )
     parser.add_argument(
         "--collision-threshold",
         type=float,
         default=3.0,
-        help="Collision detection threshold in Nm (default: 3.0)"
+        help="Collision detection threshold in Nm (default: 3.0)",
     )
     args = parser.parse_args()
 
@@ -87,7 +82,10 @@ def main():
     signal.signal(signal.SIGTERM, signal_handler)
 
     # Map variant string to enum
-    variant_map = {"gim_arm": gim.Arm6Variant.GIM_ARM, "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL}
+    variant_map = {
+        "gim_arm": gim.Arm6Variant.GIM_ARM,
+        "gim_arm_xl": gim.Arm6Variant.GIM_ARM_XL,
+    }
     variant_enum = variant_map[args.variant]
 
     # Initialize logging
@@ -113,13 +111,14 @@ def main():
 
     # Get variant-aware URDF and peak torques
     from gim_arm_control.utils.urdf_loader import get_urdf_path
-    from gim_arm_control.constants import VARIANT_PEAK_TORQUES
+
     urdf_path = get_urdf_path(args.variant)
-    peak_torques = VARIANT_PEAK_TORQUES[args.variant]
 
     # Create gravity compensator
     try:
-        gravity_comp = GravityCompensator.from_urdf(urdf_path=urdf_path, gravity_scale=args.gravity_scale)
+        gravity_comp = GravityCompensator.from_urdf(
+            urdf_path=urdf_path, gravity_scale=args.gravity_scale
+        )
         print(f"Loaded dynamics model with {gravity_comp.nv} DOF")
     except FileNotFoundError as e:
         print(f"Error loading URDF: {e}")

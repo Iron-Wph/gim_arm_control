@@ -140,4 +140,5 @@ __all__ = [
     "DEFAULT_COULOMB_DEADBAND",
     "SINGLE_ARM6_JOINTS",
     "GRIPPER_PEAK_TORQUE",
+    "_HardwareInterfaceBase",
 ]

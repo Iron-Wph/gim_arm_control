@@ -43,10 +43,8 @@ Usage:
 """
 
 import argparse
-import math
 import signal
 import time
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -149,7 +147,11 @@ class KeyboardTeleop:
         self.current_link = "tool0"  # or "mid"
         self.gripper_open = controller.gripper_open_position
         self.gripper_closed = controller.gripper_closed_position
-        self.gripper_position = self.gripper_closed
+        reading = controller.get_reading()
+        if reading is not None and reading.gripper_position is not None:
+            self.gripper_position = reading.gripper_position
+        else:
+            self.gripper_position = self.gripper_closed
 
         # Velocity and acceleration filtering (matching ROS2 arm6_keyboard_teleop.py)
         self.prev_joints = np.zeros(self.dof)
@@ -180,8 +182,7 @@ class KeyboardTeleop:
     def start_keyboard(self):
         """Start keyboard listener."""
         self.listener = keyboard.Listener(
-            on_press=self._on_press,
-            on_release=self._on_release
+            on_press=self._on_press, on_release=self._on_release
         )
         self.listener.start()
 
@@ -194,7 +195,7 @@ class KeyboardTeleop:
     def _on_press(self, key):
         global running
         try:
-            if hasattr(key, 'char') and key.char:
+            if hasattr(key, "char") and key.char:
                 pressed_keys.add(key.char.lower())
         except AttributeError:
             pass
@@ -217,7 +218,7 @@ class KeyboardTeleop:
 
     def _on_release(self, key):
         try:
-            if hasattr(key, 'char') and key.char:
+            if hasattr(key, "char") and key.char:
                 pressed_keys.discard(key.char.lower())
         except AttributeError:
             pass
@@ -230,7 +231,11 @@ class KeyboardTeleop:
         print(f"Mode: {mode.name}")
 
         # Sync Placo model when entering modes that use IK
-        if mode in (ControlMode.POSITION, ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER):
+        if mode in (
+            ControlMode.POSITION,
+            ControlMode.GRAVITY_COMP,
+            ControlMode.MOMENTUM_OBSERVER,
+        ):
             self._sync_from_hardware()
             # Update targets from current pose
             eef_pose = self.robot.get_T_world_frame(EEF_FRAME)
@@ -240,7 +245,9 @@ class KeyboardTeleop:
             self.target_pos_mid = mid_pose[:3, 3].copy()
             self.target_rpy_mid = pin.rpy.matrixToRpy(mid_pose[:3, :3])
             # Reset velocity/acceleration state
-            self.prev_joints = np.array([self.robot.get_joint(name) for name in self.joint_names])
+            self.prev_joints = np.array(
+                [self.robot.get_joint(name) for name in self.joint_names]
+            )
             self.prev_velocities = np.zeros(self.dof)
 
     def step(self):
@@ -253,12 +260,20 @@ class KeyboardTeleop:
             pressed_keys.discard("b")
 
         # Modes that support keyboard control via IK
-        active_modes = (ControlMode.POSITION, ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER)
+        active_modes = (
+            ControlMode.POSITION,
+            ControlMode.GRAVITY_COMP,
+            ControlMode.MOMENTUM_OBSERVER,
+        )
 
         # Process motion keys in active control modes when not resetting
         if self.controller.get_mode() in active_modes and self.reset_steps == 0:
-            pos = self.target_pos if self.current_link == "tool0" else self.target_pos_mid
-            rpy = self.target_rpy if self.current_link == "tool0" else self.target_rpy_mid
+            pos = (
+                self.target_pos if self.current_link == "tool0" else self.target_pos_mid
+            )
+            rpy = (
+                self.target_rpy if self.current_link == "tool0" else self.target_rpy_mid
+            )
 
             # Position control
             if "w" in pressed_keys:
@@ -290,9 +305,13 @@ class KeyboardTeleop:
 
             # Gripper control
             if "z" in pressed_keys:
-                self.gripper_position = min(self.gripper_closed, self.gripper_position + GRIPPER_STEP)
+                self.gripper_position = min(
+                    self.gripper_closed, self.gripper_position + GRIPPER_STEP
+                )
             if "x" in pressed_keys:
-                self.gripper_position = max(self.gripper_open, self.gripper_position - GRIPPER_STEP)
+                self.gripper_position = max(
+                    self.gripper_open, self.gripper_position - GRIPPER_STEP
+                )
 
         # Handle reset
         if "r" in pressed_keys:
@@ -310,11 +329,26 @@ class KeyboardTeleop:
             progress = 1.0 - (self.reset_steps / self.reset_total_steps)
             blend = smoothstep(progress)
 
-            self.target_pos = self.reset_tool_start + (self.home_tool_pos - self.reset_tool_start) * blend
-            self.target_pos_mid = self.reset_mid_start + (self.home_mid_pos - self.reset_mid_start) * blend
-            self.target_rpy = self.reset_tool_rpy_start + (self.home_tool_rpy - self.reset_tool_rpy_start) * blend
-            self.target_rpy_mid = self.reset_mid_rpy_start + (self.home_mid_rpy - self.reset_mid_rpy_start) * blend
-            self.gripper_position = self.reset_gripper_start + (self.gripper_closed - self.reset_gripper_start) * blend
+            self.target_pos = (
+                self.reset_tool_start
+                + (self.home_tool_pos - self.reset_tool_start) * blend
+            )
+            self.target_pos_mid = (
+                self.reset_mid_start
+                + (self.home_mid_pos - self.reset_mid_start) * blend
+            )
+            self.target_rpy = (
+                self.reset_tool_rpy_start
+                + (self.home_tool_rpy - self.reset_tool_rpy_start) * blend
+            )
+            self.target_rpy_mid = (
+                self.reset_mid_rpy_start
+                + (self.home_mid_rpy - self.reset_mid_rpy_start) * blend
+            )
+            self.gripper_position = (
+                self.reset_gripper_start
+                + (self.gripper_closed - self.reset_gripper_start) * blend
+            )
 
             self.reset_steps -= 1
             if self.reset_steps == 0:
@@ -327,7 +361,9 @@ class KeyboardTeleop:
 
         # Update IK targets
         self.ee_task.T_world_frame = update_matrix(self.target_pos, self.target_rpy)
-        self.mid_task.T_world_frame = update_matrix(self.target_pos_mid, self.target_rpy_mid)
+        self.mid_task.T_world_frame = update_matrix(
+            self.target_pos_mid, self.target_rpy_mid
+        )
 
         # Solve IK
         self.solver.solve(True)
@@ -363,7 +399,11 @@ class KeyboardTeleop:
             self.controller.set_feedforward_target(joints, velocities, accelerations)
 
         # Gripper control for all active modes
-        if mode in (ControlMode.POSITION, ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER):
+        if mode in (
+            ControlMode.POSITION,
+            ControlMode.GRAVITY_COMP,
+            ControlMode.MOMENTUM_OBSERVER,
+        ):
             if self.controller.has_gripper():
                 self.controller.set_gripper(self.gripper_position)
 
@@ -442,30 +482,39 @@ def main():
     parser = argparse.ArgumentParser(
         description="Keyboard Teleop for GIM Arm (Placo IK)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__
+        epilog=__doc__,
     )
-    parser.add_argument("-c", "--can", default="can0", help="CAN interface (default: can0)")
     parser.add_argument(
-        "-v", "--variant",
+        "-c", "--can", default="can0", help="CAN interface (default: can0)"
+    )
+    parser.add_argument(
+        "-v",
+        "--variant",
         choices=["gim_arm", "gim_arm_xl"],
         default="gim_arm",
-        help="Arm variant (default: gim_arm)"
+        help="Arm variant (default: gim_arm)",
     )
     parser.add_argument("--no-gripper", action="store_true", help="Disable gripper")
     parser.add_argument(
-        "-m", "--mode",
+        "-m",
+        "--mode",
         choices=["idle", "gravity_comp", "momentum", "position"],
         default="position",
-        help="Initial control mode (default: position)"
+        help="Initial control mode (default: position)",
     )
     parser.add_argument(
-        "-t", "--gripper-type",
+        "-t",
+        "--gripper-type",
         choices=["parallel", "single_side"],
         default="parallel",
-        help="Gripper type (default: parallel)"
+        help="Gripper type (default: parallel)",
     )
-    parser.add_argument("--urdf", type=str, default=None,
-                        help="Path to URDF directory (auto-detected if not specified)")
+    parser.add_argument(
+        "--urdf",
+        type=str,
+        default=None,
+        help="Path to URDF directory (auto-detected if not specified)",
+    )
     args = parser.parse_args()
 
     # Install signal handlers
@@ -512,6 +561,7 @@ def main():
     else:
         # Use variant-aware URDF from gim_arm_control
         from gim_arm_control.utils.urdf_loader import get_urdf_path
+
         urdf_path = get_urdf_path(args.variant)
 
     print(f"Loading Placo model from: {urdf_path}")

@@ -89,7 +89,9 @@ class MomentumObserver:
         if observe_mask is not None:
             self.observe_mask = np.asarray(observe_mask, dtype=bool)
             if len(self.observe_mask) != self.nv:
-                raise ValueError(f"observe_mask length {len(self.observe_mask)} != nv {self.nv}")
+                raise ValueError(
+                    f"observe_mask length {len(self.observe_mask)} != nv {self.nv}"
+                )
         else:
             self.observe_mask = None
 
@@ -97,7 +99,9 @@ class MomentumObserver:
         if joint_multipliers is not None:
             self.joint_multipliers = np.asarray(joint_multipliers, dtype=np.float64)
             if len(self.joint_multipliers) != self.nv:
-                raise ValueError(f"joint_multipliers length {len(self.joint_multipliers)} != nv {self.nv}")
+                raise ValueError(
+                    f"joint_multipliers length {len(self.joint_multipliers)} != nv {self.nv}"
+                )
         else:
             self.joint_multipliers = None
 

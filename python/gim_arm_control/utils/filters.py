@@ -34,8 +34,13 @@ class ButterworthFilter:
     def process(self, x: np.ndarray) -> np.ndarray:
         if self.cutoff <= 0.0:
             return x.copy()
-        y = (self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2
-             - self.a1 * self.y1 - self.a2 * self.y2)
+        y = (
+            self.b0 * x
+            + self.b1 * self.x1
+            + self.b2 * self.x2
+            - self.a1 * self.y1
+            - self.a2 * self.y2
+        )
         self.x2, self.x1 = self.x1.copy(), x.copy()
         self.y2, self.y1 = self.y1.copy(), y.copy()
         return y

@@ -44,46 +44,41 @@ def main():
     parser = argparse.ArgumentParser(
         description="GIM Arm Controller Demo",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__
+        epilog=__doc__,
     )
     parser.add_argument(
-        "-c", "--can",
-        default="can0",
-        help="CAN interface (default: can0)"
+        "-c", "--can", default="can0", help="CAN interface (default: can0)"
     )
+    parser.add_argument("-g", "--gripper", action="store_true", help="Enable gripper")
     parser.add_argument(
-        "-g", "--gripper",
-        action="store_true",
-        help="Enable gripper"
-    )
-    parser.add_argument(
-        "-m", "--mode",
+        "-m",
+        "--mode",
         choices=["idle", "gravity_comp", "momentum", "position", "torque"],
         default="idle",
-        help="Initial control mode (default: idle)"
+        help="Initial control mode (default: idle)",
     )
     parser.add_argument(
         "--gravity-scale",
         type=float,
         default=1.0,
-        help="Scale factor for gravity compensation (default: 1.0)"
+        help="Scale factor for gravity compensation (default: 1.0)",
     )
     parser.add_argument(
         "--observer-gain",
         type=float,
         default=10.0,
-        help="Momentum observer gain (default: 10.0)"
+        help="Momentum observer gain (default: 10.0)",
     )
     parser.add_argument(
         "--damping",
         type=float,
         default=0.5,
-        help="Gravity compensation damping (default: 0.5)"
+        help="Gravity compensation damping (default: 0.5)",
     )
     parser.add_argument(
         "--no-return-to-zero",
         action="store_true",
-        help="Don't return to zero position on startup"
+        help="Don't return to zero position on startup",
     )
     args = parser.parse_args()
 

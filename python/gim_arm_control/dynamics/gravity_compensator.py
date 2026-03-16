@@ -60,14 +60,16 @@ class GravityCompensator:
             self.peak_torques = np.asarray(peak_torques, dtype=np.float64)
         else:
             # Use default ARM6 peak torques, truncate/pad if needed
-            self.peak_torques = ARM6_PEAK_TORQUES[:self.nv].copy()
+            self.peak_torques = ARM6_PEAK_TORQUES[: self.nv].copy()
             if len(self.peak_torques) < self.nv:
                 # Pad with last value if model has more joints
                 pad_val = self.peak_torques[-1] if len(self.peak_torques) > 0 else 10.0
-                self.peak_torques = np.concatenate([
-                    self.peak_torques,
-                    np.full(self.nv - len(self.peak_torques), pad_val)
-                ])
+                self.peak_torques = np.concatenate(
+                    [
+                        self.peak_torques,
+                        np.full(self.nv - len(self.peak_torques), pad_val),
+                    ]
+                )
 
     @classmethod
     def from_urdf(
@@ -165,7 +167,9 @@ class GravityCompensator:
 
         if include_coriolis or include_inertia:
             if dq is None:
-                raise ValueError("dq is required when include_coriolis or include_inertia is True")
+                raise ValueError(
+                    "dq is required when include_coriolis or include_inertia is True"
+                )
             dq = np.asarray(dq, dtype=np.float64)
 
         if include_inertia:
@@ -223,7 +227,9 @@ class GravityCompensator:
         q = np.asarray(q, dtype=np.float64)
         return pin.computeGeneralizedGravity(self.model, self.data, q).copy()
 
-    def compute_raw_rnea(self, q: np.ndarray, dq: np.ndarray, ddq: np.ndarray) -> np.ndarray:
+    def compute_raw_rnea(
+        self, q: np.ndarray, dq: np.ndarray, ddq: np.ndarray
+    ) -> np.ndarray:
         """Compute raw inverse dynamics (RNEA) without limiting."""
         q = np.asarray(q, dtype=np.float64)
         dq = np.asarray(dq, dtype=np.float64)

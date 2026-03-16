@@ -83,8 +83,13 @@ class ButterworthFilter:
     def process(self, x: np.ndarray) -> np.ndarray:
         if self.cutoff <= 0.0:
             return x.copy()
-        y = (self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2
-             - self.a1 * self.y1 - self.a2 * self.y2)
+        y = (
+            self.b0 * x
+            + self.b1 * self.x1
+            + self.b2 * self.x2
+            - self.a1 * self.y1
+            - self.a2 * self.y2
+        )
         self.x2, self.x1 = self.x1.copy(), x.copy()
         self.y2, self.y1 = self.y1.copy(), y.copy()
         return y
@@ -107,6 +112,7 @@ def update_matrix(pos: np.ndarray, rpy: np.ndarray) -> np.ndarray:
 @dataclass
 class LogEntry:
     """Single log entry for CSV output."""
+
     timestamp: float
     phase: str
     cmd_eef_x: float
@@ -151,12 +157,29 @@ class DataLogger:
             return
 
         fieldnames = [
-            "timestamp", "phase",
-            "cmd_eef_x", "cmd_eef_y", "cmd_eef_z",
-            "cmd_q1", "cmd_q2", "cmd_q3", "cmd_q4", "cmd_q5", "cmd_q6",
-            "meas_eef_x", "meas_eef_y", "meas_eef_z",
-            "meas_q1", "meas_q2", "meas_q3", "meas_q4", "meas_q5", "meas_q6",
-            "error_eef_x", "error_eef_y", "error_eef_z",
+            "timestamp",
+            "phase",
+            "cmd_eef_x",
+            "cmd_eef_y",
+            "cmd_eef_z",
+            "cmd_q1",
+            "cmd_q2",
+            "cmd_q3",
+            "cmd_q4",
+            "cmd_q5",
+            "cmd_q6",
+            "meas_eef_x",
+            "meas_eef_y",
+            "meas_eef_z",
+            "meas_q1",
+            "meas_q2",
+            "meas_q3",
+            "meas_q4",
+            "meas_q5",
+            "meas_q6",
+            "error_eef_x",
+            "error_eef_y",
+            "error_eef_z",
             "control_mode",
         ]
 
@@ -164,32 +187,34 @@ class DataLogger:
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             for entry in self.entries:
-                writer.writerow({
-                    "timestamp": f"{entry.timestamp:.4f}",
-                    "phase": entry.phase,
-                    "cmd_eef_x": f"{entry.cmd_eef_x:.6f}",
-                    "cmd_eef_y": f"{entry.cmd_eef_y:.6f}",
-                    "cmd_eef_z": f"{entry.cmd_eef_z:.6f}",
-                    "cmd_q1": f"{entry.cmd_q1:.6f}",
-                    "cmd_q2": f"{entry.cmd_q2:.6f}",
-                    "cmd_q3": f"{entry.cmd_q3:.6f}",
-                    "cmd_q4": f"{entry.cmd_q4:.6f}",
-                    "cmd_q5": f"{entry.cmd_q5:.6f}",
-                    "cmd_q6": f"{entry.cmd_q6:.6f}",
-                    "meas_eef_x": f"{entry.meas_eef_x:.6f}",
-                    "meas_eef_y": f"{entry.meas_eef_y:.6f}",
-                    "meas_eef_z": f"{entry.meas_eef_z:.6f}",
-                    "meas_q1": f"{entry.meas_q1:.6f}",
-                    "meas_q2": f"{entry.meas_q2:.6f}",
-                    "meas_q3": f"{entry.meas_q3:.6f}",
-                    "meas_q4": f"{entry.meas_q4:.6f}",
-                    "meas_q5": f"{entry.meas_q5:.6f}",
-                    "meas_q6": f"{entry.meas_q6:.6f}",
-                    "error_eef_x": f"{entry.error_eef_x:.6f}",
-                    "error_eef_y": f"{entry.error_eef_y:.6f}",
-                    "error_eef_z": f"{entry.error_eef_z:.6f}",
-                    "control_mode": entry.control_mode,
-                })
+                writer.writerow(
+                    {
+                        "timestamp": f"{entry.timestamp:.4f}",
+                        "phase": entry.phase,
+                        "cmd_eef_x": f"{entry.cmd_eef_x:.6f}",
+                        "cmd_eef_y": f"{entry.cmd_eef_y:.6f}",
+                        "cmd_eef_z": f"{entry.cmd_eef_z:.6f}",
+                        "cmd_q1": f"{entry.cmd_q1:.6f}",
+                        "cmd_q2": f"{entry.cmd_q2:.6f}",
+                        "cmd_q3": f"{entry.cmd_q3:.6f}",
+                        "cmd_q4": f"{entry.cmd_q4:.6f}",
+                        "cmd_q5": f"{entry.cmd_q5:.6f}",
+                        "cmd_q6": f"{entry.cmd_q6:.6f}",
+                        "meas_eef_x": f"{entry.meas_eef_x:.6f}",
+                        "meas_eef_y": f"{entry.meas_eef_y:.6f}",
+                        "meas_eef_z": f"{entry.meas_eef_z:.6f}",
+                        "meas_q1": f"{entry.meas_q1:.6f}",
+                        "meas_q2": f"{entry.meas_q2:.6f}",
+                        "meas_q3": f"{entry.meas_q3:.6f}",
+                        "meas_q4": f"{entry.meas_q4:.6f}",
+                        "meas_q5": f"{entry.meas_q5:.6f}",
+                        "meas_q6": f"{entry.meas_q6:.6f}",
+                        "error_eef_x": f"{entry.error_eef_x:.6f}",
+                        "error_eef_y": f"{entry.error_eef_y:.6f}",
+                        "error_eef_z": f"{entry.error_eef_z:.6f}",
+                        "control_mode": entry.control_mode,
+                    }
+                )
 
         print(f"Saved {len(self.entries)} entries to {self.output_path}")
 
@@ -197,6 +222,7 @@ class DataLogger:
 @dataclass
 class WaypointPhase:
     """Defines a trajectory phase."""
+
     name: str
     duration: float  # seconds
     delta_x: float  # meters
@@ -222,7 +248,9 @@ class WaypointGenerator:
 
         # Define phases using amplitudes
         self.phases: List[WaypointPhase] = [
-            WaypointPhase("ramp", 3.0, ramp_amplitude, 0.0, ramp_amplitude, is_step=False),
+            WaypointPhase(
+                "ramp", 3.0, ramp_amplitude, 0.0, ramp_amplitude, is_step=False
+            ),
             WaypointPhase("step_up_1", 1.0, 0.0, 0.0, step_amplitude, is_step=True),
             WaypointPhase("step_down_1", 1.0, 0.0, 0.0, -step_amplitude, is_step=True),
             WaypointPhase("step_up_2", 1.0, 0.0, 0.0, step_amplitude, is_step=True),
@@ -368,8 +396,12 @@ class WaypointEvaluator:
             self.initial_pos, self.initial_rpy, self.ramp_amplitude, self.step_amplitude
         )
 
-        print(f"Initial EEF position: [{self.initial_pos[0]:.4f}, {self.initial_pos[1]:.4f}, {self.initial_pos[2]:.4f}] m")
-        print(f"Ramp amplitude: {self.ramp_amplitude:.3f} m, Step amplitude: {self.step_amplitude:.3f} m")
+        print(
+            f"Initial EEF position: [{self.initial_pos[0]:.4f}, {self.initial_pos[1]:.4f}, {self.initial_pos[2]:.4f}] m"
+        )
+        print(
+            f"Ramp amplitude: {self.ramp_amplitude:.3f} m, Step amplitude: {self.step_amplitude:.3f} m"
+        )
         print(f"Total trajectory duration: {self.waypoint_gen.total_duration:.1f}s")
 
     def _sync_from_hardware(self):
@@ -396,7 +428,9 @@ class WaypointEvaluator:
         next_loop_time = start_time
         last_print_time = start_time
 
-        while running and not self.waypoint_gen.is_done(time.perf_counter() - start_time):
+        while running and not self.waypoint_gen.is_done(
+            time.perf_counter() - start_time
+        ):
             current_time = time.perf_counter()
             t = current_time - start_time
 
@@ -412,7 +446,9 @@ class WaypointEvaluator:
             self.robot.update_kinematics()
 
             # Extract joint positions
-            cmd_joints = np.array([self.robot.get_joint(name) for name in self.joint_names])
+            cmd_joints = np.array(
+                [self.robot.get_joint(name) for name in self.joint_names]
+            )
 
             # Compute filtered velocities
             raw_velocities = (cmd_joints - self.prev_joints) / DT
@@ -429,7 +465,9 @@ class WaypointEvaluator:
             if self.mode == ControlMode.POSITION:
                 self.controller.set_position_target(cmd_joints, velocities)
             elif self.mode in (ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER):
-                self.controller.set_feedforward_target(cmd_joints, velocities, accelerations)
+                self.controller.set_feedforward_target(
+                    cmd_joints, velocities, accelerations
+                )
 
             # Read measured state from controller
             reading = self.controller.get_reading()
@@ -485,7 +523,9 @@ class WaypointEvaluator:
             # Print status periodically
             if current_time - last_print_time >= 0.5:
                 last_print_time = current_time
-                print(f"  t={t:.2f}s | phase={phase_name} | target=[{target_pos[0]:.4f}, {target_pos[1]:.4f}, {target_pos[2]:.4f}]")
+                print(
+                    f"  t={t:.2f}s | phase={phase_name} | target=[{target_pos[0]:.4f}, {target_pos[1]:.4f}, {target_pos[2]:.4f}]"
+                )
 
             # Maintain loop rate
             next_loop_time += DT
@@ -518,7 +558,9 @@ class WaypointEvaluator:
         target_rpy = self.initial_rpy.copy()
 
         # Reset filters for clean motion
-        self.prev_joints = np.array([self.robot.get_joint(name) for name in self.joint_names])
+        self.prev_joints = np.array(
+            [self.robot.get_joint(name) for name in self.joint_names]
+        )
         self.prev_velocities = np.zeros(self.dof)
         self.velocity_filter = ButterworthFilter(4.0, DT, self.dof)
         self.accel_filter = ButterworthFilter(6.0, DT, self.dof)
@@ -550,7 +592,9 @@ class WaypointEvaluator:
             self.robot.update_kinematics()
 
             # Extract joint positions
-            cmd_joints = np.array([self.robot.get_joint(name) for name in self.joint_names])
+            cmd_joints = np.array(
+                [self.robot.get_joint(name) for name in self.joint_names]
+            )
 
             # Compute filtered velocities
             raw_velocities = (cmd_joints - self.prev_joints) / DT
@@ -567,7 +611,9 @@ class WaypointEvaluator:
             if self.mode == ControlMode.POSITION:
                 self.controller.set_position_target(cmd_joints, velocities)
             elif self.mode in (ControlMode.GRAVITY_COMP, ControlMode.MOMENTUM_OBSERVER):
-                self.controller.set_feedforward_target(cmd_joints, velocities, accelerations)
+                self.controller.set_feedforward_target(
+                    cmd_joints, velocities, accelerations
+                )
 
             # Maintain loop rate
             next_loop_time += DT
@@ -584,24 +630,48 @@ def main():
     parser = argparse.ArgumentParser(
         description="Waypoint Evaluation for GIM Arm",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__
+        epilog=__doc__,
     )
-    parser.add_argument("-c", "--can", default="can0", help="CAN interface (default: can0)")
-    parser.add_argument("-o", "--output", default="waypoint_eval.csv", help="Output CSV file (default: waypoint_eval.csv)")
     parser.add_argument(
-        "-m", "--mode",
+        "-c", "--can", default="can0", help="CAN interface (default: can0)"
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        default="waypoint_eval.csv",
+        help="Output CSV file (default: waypoint_eval.csv)",
+    )
+    parser.add_argument(
+        "-m",
+        "--mode",
         choices=["position", "gravity_comp", "momentum"],
         default="position",
-        help="Control mode (default: position)"
+        help="Control mode (default: position)",
     )
-    parser.add_argument("--urdf", type=str, default=None,
-                        help="Path to URDF directory (auto-detected if not specified)")
-    parser.add_argument("--feedforward-mode", type=str, default="gravity",
-                        help="Feedforward mode for dynamics (default: gravity)")
-    parser.add_argument("--ramp-amplitude", type=float, default=0.1,
-                        help="Ramp phase amplitude in meters for X and Z (default: 0.1)")
-    parser.add_argument("--step-amplitude", type=float, default=0.1,
-                        help="Step phase amplitude in meters for Z (default: 0.1)")
+    parser.add_argument(
+        "--urdf",
+        type=str,
+        default=None,
+        help="Path to URDF directory (auto-detected if not specified)",
+    )
+    parser.add_argument(
+        "--feedforward-mode",
+        type=str,
+        default="gravity",
+        help="Feedforward mode for dynamics (default: gravity)",
+    )
+    parser.add_argument(
+        "--ramp-amplitude",
+        type=float,
+        default=0.1,
+        help="Ramp phase amplitude in meters for X and Z (default: 0.1)",
+    )
+    parser.add_argument(
+        "--step-amplitude",
+        type=float,
+        default=0.1,
+        help="Step phase amplitude in meters for Z (default: 0.1)",
+    )
     args = parser.parse_args()
 
     # Install signal handlers
@@ -642,6 +712,7 @@ def main():
         urdf_path = args.urdf
     else:
         from gim_arm_control.utils.urdf_loader import get_default_urdf_path
+
         urdf_path = get_default_urdf_path()
 
     print(f"Loading Placo model from: {urdf_path}")
@@ -652,7 +723,10 @@ def main():
     # Create evaluator
     try:
         evaluator = WaypointEvaluator(
-            controller, urdf_path, logger, control_mode,
+            controller,
+            urdf_path,
+            logger,
+            control_mode,
             ramp_amplitude=args.ramp_amplitude,
             step_amplitude=args.step_amplitude,
         )
