@@ -166,7 +166,7 @@ finally:
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `can_interface` | "can0" | CAN interface name |
-| `arm_variant` | "gim_arm" | Arm variant: "gim_arm" |
+| `arm_variant` | "gim_arm" | Arm variant: "gim_arm" or "gim_arm_xl" |
 | `enable_gripper` | True | Enable gripper control |
 | `gripper_type` | "parallel" | Gripper type: "parallel", "single_side" |
 | `control_rate_hz` | 500.0 | Control loop frequency |
@@ -250,7 +250,7 @@ finally:
 ### Enums
 
 - `MotorErrorCode`: Motor error codes (DISABLED, ENABLED, OVERVOLTAGE, etc.)
-- `Arm6Variant`: Arm variant (GIM_ARM)
+- `Arm6Variant`: Arm variant (GIM_ARM, GIM_ARM_XL)
 - `GripperType`: Gripper type (PARALLEL, SINGLE_SIDE)
 - `ControlMode`: Control modes (IDLE, GRAVITY_COMP, MOMENTUM_OBSERVER, POSITION, TORQUE)
 
