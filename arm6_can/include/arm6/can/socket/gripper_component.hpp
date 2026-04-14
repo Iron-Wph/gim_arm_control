@@ -25,61 +25,62 @@ namespace arm6::can::socket {
 
 class GripperComponent : public damiao_motor::DMDeviceCollection {
 public:
-    GripperComponent(canbus::CANSocket& can_socket);
-    ~GripperComponent() = default;
+  GripperComponent(canbus::CANSocket &can_socket);
+  ~GripperComponent() = default;
 
-    void init_motor_device(damiao_motor::MotorType motor_type, uint32_t send_can_id,
-                           uint32_t recv_can_id, bool use_fd);
+  void init_motor_device(damiao_motor::MotorType motor_type,
+                         uint32_t send_can_id, uint32_t recv_can_id,
+                         bool use_fd);
 
-    // Gripper-specific controls
-    void open(double kp = 50.0, double kd = 1.0);
-    void close(double kp = 50.0, double kd = 1.0);
-    damiao_motor::Motor* get_motor() const { return motor_.get(); }
+  // Gripper-specific controls
+  void open(double kp = 50.0, double kd = 1.0);
+  void close(double kp = 50.0, double kd = 1.0);
+  damiao_motor::Motor *get_motor() const { return motor_.get(); }
 
-    /**
-     * @brief Override gripper position mapping values.
-     * @param open_pos Gripper open position (joint space)
-     * @param closed_pos Gripper closed position (joint space)
-     * @param motor_open Motor position when gripper is open
-     * @param motor_closed Motor position when gripper is closed
-     */
-    void set_position_mapping(double open_pos, double closed_pos,
-                              double motor_open, double motor_closed) {
-        gripper_open_position_ = open_pos;
-        gripper_closed_position_ = closed_pos;
-        motor_open_position_ = motor_open;
-        motor_closed_position_ = motor_closed;
-    }
+  /**
+   * @brief Override gripper position mapping values.
+   * @param open_pos Gripper open position (joint space)
+   * @param closed_pos Gripper closed position (joint space)
+   * @param motor_open Motor position when gripper is open
+   * @param motor_closed Motor position when gripper is closed
+   */
+  void set_position_mapping(double open_pos, double closed_pos,
+                            double motor_open, double motor_closed) {
+    gripper_open_position_ = open_pos;
+    gripper_closed_position_ = closed_pos;
+    motor_open_position_ = motor_open;
+    motor_closed_position_ = motor_closed;
+  }
 
 private:
-    std::unique_ptr<damiao_motor::Motor> motor_;
-    std::shared_ptr<damiao_motor::DMCANDevice> motor_device_;
+  std::unique_ptr<damiao_motor::Motor> motor_;
+  std::shared_ptr<damiao_motor::DMCANDevice> motor_device_;
 
-    void set_position(double position, double kp = 50.0, double kd = 1.0);
+  void set_position(double position, double kp = 50.0, double kd = 1.0);
 
-    // The actual physical gripper uses a slider cranker-like mechanism, this mapping is an
-    // approximation.
-    double gripper_to_motor_position(double gripper_position) {
-        // Map gripper position (0.0=closed, 1.0=open) to motor position
-        return (gripper_position - gripper_open_position_) /
-                   (gripper_closed_position_ - gripper_open_position_) *
-                   (motor_closed_position_ - motor_open_position_) +
-               motor_open_position_;
-    }
+  // The actual physical gripper uses a slider cranker-like mechanism, this
+  // mapping is an approximation.
+  double gripper_to_motor_position(double gripper_position) {
+    // Map gripper position (0.0=closed, 1.0=open) to motor position
+    return (gripper_position - gripper_open_position_) /
+               (gripper_closed_position_ - gripper_open_position_) *
+               (motor_closed_position_ - motor_open_position_) +
+           motor_open_position_;
+  }
 
-    double motor_to_gripper_position(double motor_position) {
-        // Map motor position back to gripper position (0.0=closed, 1.0=open)
-        return (motor_position - motor_open_position_) /
-                   (motor_closed_position_ - motor_open_position_) *
-                   (gripper_closed_position_ - gripper_open_position_) +
-               gripper_open_position_;
-    }
+  double motor_to_gripper_position(double motor_position) {
+    // Map motor position back to gripper position (0.0=closed, 1.0=open)
+    return (motor_position - motor_open_position_) /
+               (motor_closed_position_ - motor_open_position_) *
+               (gripper_closed_position_ - gripper_open_position_) +
+           gripper_open_position_;
+  }
 
-    // Gripper configuration
-    double gripper_open_position_ = 1.0;
-    double gripper_closed_position_ = 0.0;
-    double motor_open_position_ = -1.0472;  // 60 degrees
-    double motor_closed_position_ = 0.0;
+  // Gripper configuration
+  double gripper_open_position_ = 1.0;
+  double gripper_closed_position_ = 0.0;
+  double motor_open_position_ = -1.0472; // 60 degrees
+  double motor_closed_position_ = 0.0;
 };
 
-}  // namespace arm6::can::socket
+} // namespace arm6::can::socket

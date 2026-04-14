@@ -1,4 +1,13 @@
 repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: "v0.14.3"
     hooks:
@@ -6,9 +15,30 @@ repos:
         args: ["--preview", "--fix"]
       - id: ruff-format
 
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v18.1.8
+    hooks:
+      - id: clang-format
+        files: \.(c|cc|cpp|cxx|h|hh|hpp|hxx)$
+
+  - repo: local
+    hooks:
+      - id: cmakelint
+        name: cmakelint
+        entry: cmakelint
+        language: python
+        additional_dependencies: [cmakelint==1.4.3]
+        files: (^|/)CMakeLists\.txt$
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: python
+        additional_dependencies: [shellcheck-py==0.10.0.1]
+        files: \.sh$
+
   - repo: https://github.com/commit-check/commit-check
     rev: "v0.10.2"
-    hooks: # support hooks
-    -   id: check-message  # requires commit-msg hook
-    -   id: check-branch
-    -   id: check-commit-signoff
+    hooks:
+      - id: check-message
+      - id: check-branch
+      - id: check-commit-signoff

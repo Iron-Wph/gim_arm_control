@@ -25,49 +25,51 @@
 namespace arm6::can::socket {
 class GimArm {
 public:
-    GimArm(const std::string& can_interface, bool enable_fd = true);
-    ~GimArm() = default;
+  GimArm(const std::string &can_interface, bool enable_fd = true);
+  ~GimArm() = default;
 
-    std::string can_interface() const noexcept { return can_interface_; }
-    bool can_fd_enabled() const noexcept { return enable_fd_; }
+  std::string can_interface() const noexcept { return can_interface_; }
+  bool can_fd_enabled() const noexcept { return enable_fd_; }
 
-    // Component initialization
-    void init_arm_motors(const std::vector<damiao_motor::MotorType>& motor_types,
-                         const std::vector<uint32_t>& send_can_ids,
-                         const std::vector<uint32_t>& recv_can_ids);
+  // Component initialization
+  void init_arm_motors(const std::vector<damiao_motor::MotorType> &motor_types,
+                       const std::vector<uint32_t> &send_can_ids,
+                       const std::vector<uint32_t> &recv_can_ids);
 
-    void init_gripper_motor(damiao_motor::MotorType motor_type, uint32_t send_can_id,
-                            uint32_t recv_can_id);
+  void init_gripper_motor(damiao_motor::MotorType motor_type,
+                          uint32_t send_can_id, uint32_t recv_can_id);
 
-    // Component access
-    ArmComponent& get_arm() { return *arm_; }
-    GripperComponent& get_gripper() { return *gripper_; }
-    canbus::CANDeviceCollection& get_master_can_device_collection() {
-        return *master_can_device_collection_;
-    }
+  // Component access
+  ArmComponent &get_arm() { return *arm_; }
+  GripperComponent &get_gripper() { return *gripper_; }
+  canbus::CANDeviceCollection &get_master_can_device_collection() {
+    return *master_can_device_collection_;
+  }
 
-    // Damiao Motor operations (works only on sub_dm_device_collections_)
-    void enable_all();
-    void disable_all();
-    void set_zero_all();
-    void refresh_all();
+  // Damiao Motor operations (works only on sub_dm_device_collections_)
+  void enable_all();
+  void disable_all();
+  void set_zero_all();
+  void refresh_all();
 
-    void refresh_one(int i);
-    // The timeout for reading from socket, set to timeout_us.
-    // Tuning this value may improve the performance but should be done with caution.
-    void recv_all(int timeout_us = 500);
-    void set_callback_mode_all(damiao_motor::CallbackMode callback_mode);
-    void query_param_all(int RID);
+  void refresh_one(int i);
+  // The timeout for reading from socket, set to timeout_us.
+  // Tuning this value may improve the performance but should be done with
+  // caution.
+  void recv_all(int timeout_us = 500);
+  void set_callback_mode_all(damiao_motor::CallbackMode callback_mode);
+  void query_param_all(int RID);
 
 private:
-    std::string can_interface_;
-    bool enable_fd_;
-    std::unique_ptr<canbus::CANSocket> can_socket_;
-    std::unique_ptr<ArmComponent> arm_;
-    std::unique_ptr<GripperComponent> gripper_;
-    std::unique_ptr<canbus::CANDeviceCollection> master_can_device_collection_;
-    std::vector<damiao_motor::DMDeviceCollection*> sub_dm_device_collections_;
-    void register_dm_device_collection(damiao_motor::DMDeviceCollection& device_collection);
+  std::string can_interface_;
+  bool enable_fd_;
+  std::unique_ptr<canbus::CANSocket> can_socket_;
+  std::unique_ptr<ArmComponent> arm_;
+  std::unique_ptr<GripperComponent> gripper_;
+  std::unique_ptr<canbus::CANDeviceCollection> master_can_device_collection_;
+  std::vector<damiao_motor::DMDeviceCollection *> sub_dm_device_collections_;
+  void register_dm_device_collection(
+      damiao_motor::DMDeviceCollection &device_collection);
 };
 
-}  // namespace arm6::can::socket
+} // namespace arm6::can::socket

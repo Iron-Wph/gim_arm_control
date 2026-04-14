@@ -24,15 +24,16 @@ namespace arm6::can::socket {
 
 class ArmComponent : public damiao_motor::DMDeviceCollection {
 public:
-    ArmComponent(canbus::CANSocket& can_socket);
-    ~ArmComponent() = default;
+  ArmComponent(canbus::CANSocket &can_socket);
+  ~ArmComponent() = default;
 
-    void init_motor_devices(const std::vector<damiao_motor::MotorType>& motor_types,
-                            const std::vector<uint32_t>& send_can_ids,
-                            const std::vector<uint32_t>& recv_can_ids, bool use_fd);
+  void
+  init_motor_devices(const std::vector<damiao_motor::MotorType> &motor_types,
+                     const std::vector<uint32_t> &send_can_ids,
+                     const std::vector<uint32_t> &recv_can_ids, bool use_fd);
 
 private:
-    std::vector<damiao_motor::Motor> motors_;
+  std::vector<damiao_motor::Motor> motors_;
 };
 
-}  // namespace arm6::can::socket
+} // namespace arm6::can::socket

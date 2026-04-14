@@ -17,7 +17,7 @@
 #include <linux/can.h>
 
 #include <cstdint>
-#include <cstring>  // for memcpy
+#include <cstring> // for memcpy
 #include <iostream>
 #include <map>
 #include <vector>
@@ -30,63 +30,68 @@ namespace arm6::damiao_motor {
 class Motor;
 
 struct ParamResult {
-    int rid;
-    double value;
-    bool valid;
+  int rid;
+  double value;
+  bool valid;
 };
 
 struct StateResult {
-    double position;
-    double velocity;
-    double torque;
-    int t_mos;
-    int t_rotor;
-    int err;
-    bool valid;
+  double position;
+  double velocity;
+  double torque;
+  int t_mos;
+  int t_rotor;
+  int err;
+  bool valid;
 };
 
 struct CANPacket {
-    uint32_t send_can_id;
-    std::vector<uint8_t> data;
+  uint32_t send_can_id;
+  std::vector<uint8_t> data;
 };
 
 struct MITParam {
-    double kp;
-    double kd;
-    double q;
-    double dq;
-    double tau;
+  double kp;
+  double kd;
+  double q;
+  double dq;
+  double tau;
 };
 
 class CanPacketEncoder {
 public:
-    static CANPacket create_enable_command(const Motor& motor);
-    static CANPacket create_disable_command(const Motor& motor);
-    static CANPacket create_set_zero_command(const Motor& motor);
-    static CANPacket create_mit_control_command(const Motor& motor, const MITParam& mit_param);
-    static CANPacket create_query_param_command(const Motor& motor, int RID);
-    static CANPacket create_refresh_command(const Motor& motor);
+  static CANPacket create_enable_command(const Motor &motor);
+  static CANPacket create_disable_command(const Motor &motor);
+  static CANPacket create_set_zero_command(const Motor &motor);
+  static CANPacket create_mit_control_command(const Motor &motor,
+                                              const MITParam &mit_param);
+  static CANPacket create_query_param_command(const Motor &motor, int RID);
+  static CANPacket create_refresh_command(const Motor &motor);
 
 private:
-    static std::vector<uint8_t> pack_mit_control_data(MotorType motor_type,
-                                                      const MITParam& mit_param);
-    static std::vector<uint8_t> pack_query_param_data(uint32_t send_can_id, int RID);
-    static std::vector<uint8_t> pack_command_data(uint8_t cmd);
+  static std::vector<uint8_t> pack_mit_control_data(MotorType motor_type,
+                                                    const MITParam &mit_param);
+  static std::vector<uint8_t> pack_query_param_data(uint32_t send_can_id,
+                                                    int RID);
+  static std::vector<uint8_t> pack_command_data(uint8_t cmd);
 
-    static double limit_min_max(double x, double min, double max);
-    static uint16_t double_to_uint(double x, double x_min, double x_max, int bits);
+  static double limit_min_max(double x, double min, double max);
+  static uint16_t double_to_uint(double x, double x_min, double x_max,
+                                 int bits);
 };
 
 class CanPacketDecoder {
 public:
-    static StateResult parse_motor_state_data(const Motor& motor, const std::vector<uint8_t>& data);
-    static ParamResult parse_motor_param_data(const std::vector<uint8_t>& data);
+  static StateResult parse_motor_state_data(const Motor &motor,
+                                            const std::vector<uint8_t> &data);
+  static ParamResult parse_motor_param_data(const std::vector<uint8_t> &data);
 
 private:
-    static double uint_to_double(uint16_t x, double min, double max, int bits);
-    static float uint8s_to_float(const std::array<uint8_t, 4>& bytes);
-    static uint32_t uint8s_to_uint32(uint8_t byte1, uint8_t byte2, uint8_t byte3, uint8_t byte4);
-    static bool is_in_ranges(int number);
+  static double uint_to_double(uint16_t x, double min, double max, int bits);
+  static float uint8s_to_float(const std::array<uint8_t, 4> &bytes);
+  static uint32_t uint8s_to_uint32(uint8_t byte1, uint8_t byte2, uint8_t byte3,
+                                   uint8_t byte4);
+  static bool is_in_ranges(int number);
 };
 
-}  // namespace arm6::damiao_motor
+} // namespace arm6::damiao_motor

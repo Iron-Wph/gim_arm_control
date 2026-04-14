@@ -22,58 +22,59 @@
 
 namespace arm6::damiao_motor {
 class Motor {
-    friend class DMCANDevice;  // Allow MotorDeviceCan to access protected
-                               // members
-    friend class DMControl;
+  friend class DMCANDevice; // Allow MotorDeviceCan to access protected
+                            // members
+  friend class DMControl;
 
 public:
-    // Constructor
-    Motor(MotorType motor_type, uint32_t send_can_id, uint32_t recv_can_id);
+  // Constructor
+  Motor(MotorType motor_type, uint32_t send_can_id, uint32_t recv_can_id);
 
-    // State getters
-    double get_position() const { return state_q_; }
-    double get_velocity() const { return state_dq_; }
-    double get_torque() const { return state_tau_; }
-    int get_state_tmos() const { return state_tmos_; }
-    int get_state_trotor() const { return state_trotor_; }
-    int get_state_err() const { return state_err_; }
+  // State getters
+  double get_position() const { return state_q_; }
+  double get_velocity() const { return state_dq_; }
+  double get_torque() const { return state_tau_; }
+  int get_state_tmos() const { return state_tmos_; }
+  int get_state_trotor() const { return state_trotor_; }
+  int get_state_err() const { return state_err_; }
 
-    // Motor property getters
-    uint32_t get_send_can_id() const { return send_can_id_; }
-    uint32_t get_recv_can_id() const { return recv_can_id_; }
-    MotorType get_motor_type() const { return motor_type_; }
+  // Motor property getters
+  uint32_t get_send_can_id() const { return send_can_id_; }
+  uint32_t get_recv_can_id() const { return recv_can_id_; }
+  MotorType get_motor_type() const { return motor_type_; }
 
-    // Enable status getters
-    bool is_enabled() const { return enabled_; }
+  // Enable status getters
+  bool is_enabled() const { return enabled_; }
 
-    // Parameter methods
-    double get_param(int RID) const;
+  // Parameter methods
+  double get_param(int RID) const;
 
-    // Static methods for motor properties
-    static LimitParam get_limit_param(MotorType motor_type);
+  // Static methods for motor properties
+  static LimitParam get_limit_param(MotorType motor_type);
 
 protected:
-    // State update methods
-    void update_state(double q, double dq, double tau, int tmos, int trotor, int err);
-    void set_state_tmos(int tmos);
-    void set_state_trotor(int trotor);
-    void set_enabled(bool enabled);
-    void set_temp_param(int RID, int val);
+  // State update methods
+  void update_state(double q, double dq, double tau, int tmos, int trotor,
+                    int err);
+  void set_state_tmos(int tmos);
+  void set_state_trotor(int trotor);
+  void set_enabled(bool enabled);
+  void set_temp_param(int RID, int val);
 
-    // Motor identifiers
-    uint32_t send_can_id_;
-    uint32_t recv_can_id_;
-    MotorType motor_type_;
+  // Motor identifiers
+  uint32_t send_can_id_;
+  uint32_t recv_can_id_;
+  MotorType motor_type_;
 
-    // Enable status
-    bool enabled_;
+  // Enable status
+  bool enabled_;
 
-    // Current state
-    double state_q_, state_dq_, state_tau_;
-    int state_tmos_, state_trotor_;
-    int state_err_;
+  // Current state
+  double state_q_, state_dq_, state_tau_;
+  int state_tmos_, state_trotor_;
+  int state_err_;
 
-    // Parameter storage
-    std::map<int, double> temp_param_dict_;
+  // Parameter storage
+  std::map<int, double> temp_param_dict_;
 };
-}  // namespace arm6::damiao_motor
+} // namespace arm6::damiao_motor
